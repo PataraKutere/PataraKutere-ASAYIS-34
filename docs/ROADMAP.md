@@ -25,3 +25,11 @@ No misleading official police branding. No real personal data. No evidence-free 
 - District: original roads, buildings, station forecourt, props and static mesh batching; detailed art and active traffic pending.
 - Dispatch and inspections: one repeatable station-to-checkpoint-to-station shift, five fictional cases, XP and save. Real audio, broader missions and moving NPCs pending.
 - Tests: scene smoke test and full shift logic. Physical Android touch/FPS test is a separate quality gate.
+
+## 0.3.0
+- Phase 5: basic moving traffic and sidewalk walkers, route-based behavior; full navigation and obstacle avoidance pending.
+- Phase 6: station text dispatch, offline-capable OS Turkish TTS and notification tone. Native Android voice availability must be tested.
+- Phase 7–8: vehicle stop request, moving arrival, trunk lid and 3D cargo, fictional record decision and score.
+- Phase 10: optional wanted-vehicle pursuit with moving target, distance progress, timeout and XP.
+- Phase 14: original vehicle and environment detail, shadow option, throttled HUD; advanced art and phone profiling still pending.
+- Phase 15: expanded automated integration tests and Android APK CI. Keep signed debug artifacts distinct from production signing.

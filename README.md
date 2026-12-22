@@ -18,3 +18,11 @@ godot --headless --path . --script tests/smoke.gd -- --self-test
 GitHub Actions imports, runs integration tests, exports and verifies a debug-signed ARM64 APK. Debug keys are generated per runner; this is NOT a production/update-compatible signing setup.
 
 Current assets are original procedural geometry with shared materials and batched static meshes. No realistic art assets, moving traffic, recorded radio audio, chase missions or real-device performance measurements yet.
+
+## 0.3.0 Android patrol update
+- Six route-driven traffic vehicles, intersection priority, braking near actors; eight walking pedestrians.
+- Request vehicle stop; inspect a stopped vehicle, open a visible animated trunk, select the 3D cargo (or accessible inspection button), query fictional record and submit the decision.
+- Optional wanted-vehicle pursuit after checkpoint shift: follow the moving marked target with warning light, maintain the game-defined safe distance/progress; timeout or success and XP.
+- Turkish radio text and device TTS (when an installed Turkish voice is available); generated notification beep fallback. No network service.
+- Additional original street and vehicle geometry, runtime shadows toggle, throttled HUD refresh. Still stylized procedural assets; no production-grade driving AI or device FPS benchmark.
+- Android only; desktop controls retained. No web/iOS export.

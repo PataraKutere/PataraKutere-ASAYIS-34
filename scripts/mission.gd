@@ -4,8 +4,8 @@ const CASES := [
 	{"plate":"34 OY 104", "name":"Deniz A.", "record":"Kayıt bulunamadı", "item":"Alışveriş çantası", "evidence":false, "wanted":false},
 	{"plate":"34 OY 218", "name":"Ekin B.", "record":"Oyun içi yakalama kaydı", "item":"Kapalı seyahat çantası", "evidence":false, "wanted":true},
 	{"plate":"34 OY 362", "name":"Mert C.", "record":"Kayıt bulunamadı", "item":"Doğrulanmamış yasak madde (kurgu)", "evidence":true, "wanted":false},
-	{"plate":"34 OY 407", "name":"Seda D.", "record":"Kayıt bulunamadı", "item":"Mutfak eşyası", "evidence":false, "wanted":false},
-	{"plate":"34 OY 512", "name":"Arda E.", "record":"Oyun içi yakalama kaydı", "item":"Çalıntı eşya (oyun kaydı)", "evidence":true, "wanted":true}
+	{"plate":"34 OY 407", "name":"Seda D.", "record":"Kayıt bulunamadı", "item":"Mutfak bıçağı (ev eşyası)", "evidence":false, "wanted":false},
+	{"plate":"34 OY 512", "name":"Arda E.", "record":"Oyun içi yakalama kaydı", "item":"Ruhsatsız kurgu silah (oyun kaydı)", "evidence":true, "wanted":true}
 ]
 enum Phase { STATION, TRAVEL, INSPECT, RETURN, DONE }
 var phase: int = Phase.STATION

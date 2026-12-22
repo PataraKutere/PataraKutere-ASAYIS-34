@@ -2,6 +2,8 @@ extends Node3D
 const District = preload("res://scripts/district.gd")
 const Bike = preload("res://scripts/bike.gd")
 const Mission = preload("res://scripts/mission.gd")
+const Traffic = preload("res://scripts/traffic.gd")
+const Radio = preload("res://scripts/radio.gd")
 const SAVE_FILE := "user://asayis34_save.json"
 const SPEED := 5.2
 var district: Node3D
@@ -44,6 +46,26 @@ var camera_button: Button
 var pause_button: Button
 var touch_buttons: Array[Button] = []
 var last_marker_distance := -1
+var traffic: Node3D
+var radio: Node
+var trunk: Dictionary
+var trunk_open := false
+var stop_requested := false
+var car_ready := false
+var trunk_button: Button
+var item_button: Button
+var pursuit_button: Button
+var pursuit_car: Node3D
+var pursuit_state := 0
+var pursuit_time := 0.0
+var follow_time := 0.0
+var pursuit_direction := 1.0
+var pursuit_marker: Label3D
+var radio_button: Button
+var telemetry_elapsed := 0.0
+var cargo_label: Label3D
+var graphics_button: Button
+var low_graphics := false
 
 func _ready() -> void:
 	test_mode = OS.get_cmdline_user_args().has("--self-test")
@@ -53,6 +75,8 @@ func _ready() -> void:
 	_build_world()
 	_build_hud()
 	_refresh_hud()
+	radio = Radio.new()
+	add_child(radio)
 	menu.visible = not test_mode
 
 func _register_keys() -> void:
@@ -106,7 +130,34 @@ func _build_world() -> void:
 	camera.fov = 72.0
 	camera.current = true
 	add_child(camera)
-	car = district.make_car(District.CHECKPOINT+Vector3(3.2,0,0),Color("#536d86"))
+	car = district.make_car(District.CHECKPOINT+Vector3(3.2,0,-18),Color("#536d86"))
+	car.rotation.y = PI
+	trunk = district.add_trunk(car)
+	cargo_label = Label3D.new()
+	car.add_child(cargo_label)
+	cargo_label.position = Vector3(0,1.48,1.48)
+	cargo_label.text = "EŞYAYI İNCELE"
+	cargo_label.font_size = 42
+	cargo_label.pixel_size = 0.007
+	cargo_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	cargo_label.modulate = Color("#f5ce76")
+	cargo_label.hide()
+	traffic = Traffic.new()
+	add_child(traffic)
+	traffic.build(district,player,bike)
+	pursuit_car = district.make_car(Vector3(3.2,0,-24),Color("#593a52"))
+	pursuit_car.rotation.y = PI
+	pursuit_car.hide()
+	_set_car_collision(pursuit_car,false)
+	pursuit_marker = Label3D.new()
+	pursuit_car.add_child(pursuit_marker)
+	pursuit_marker.position = Vector3(0,2.8,0)
+	pursuit_marker.text = "TAKİP"
+	pursuit_marker.font_size = 56
+	pursuit_marker.pixel_size = 0.012
+	pursuit_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	pursuit_marker.modulate = Color("#ffb76c")
+	pursuit_marker.hide()
 	for x in [-5.5,-3.2,0.8,5.7]:
 		district.piece(district,District.CHECKPOINT+Vector3(x,0.25,3.5),Vector3(0.35,0.5,0.35),Color("#e78738"),"cylinder")
 		district.piece(district,District.CHECKPOINT+Vector3(x,0.32,3.5),Vector3(0.37,0.1,0.37),Color.WHITE,"cylinder")
@@ -117,7 +168,7 @@ func _build_world() -> void:
 	marker.no_depth_test = true
 	marker.modulate = Color("#f5ce76")
 	add_child(marker)
-	for p in [Vector3(-4.3,0,28),Vector3(4.4,0,-65),Vector3(39,0,4.5)]:
+	for p in [Vector3(-11,0,28),Vector3(11,0,-65),Vector3(39,0,11)]:
 		district.make_car(p,Color("#8c8e8b"))
 
 func _panel_style(color: Color, radius := 12) -> StyleBoxFlat:
@@ -195,6 +246,10 @@ func _build_hud() -> void:
 	secondary.add_child(camera_button)
 	siren_button = _button("İKAZ",_toggle_siren)
 	secondary.add_child(siren_button)
+	pursuit_button = _button("TAKİP İHBARI",_start_pursuit,Vector2(200,48))
+	root_ui.add_child(pursuit_button)
+	pursuit_button.position = Vector2(16,155)
+	pursuit_button.hide()
 	joystick = Control.new()
 	root_ui.add_child(joystick)
 	joystick.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -216,11 +271,11 @@ func _build_hud() -> void:
 	joystick_knob.add_theme_stylebox_override("panel",_panel_style(Color(0.6,0.76,0.86,0.74),32))
 	inspection = PanelContainer.new()
 	root_ui.add_child(inspection)
-	inspection.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	inspection.offset_left = -260
-	inspection.offset_top = -218
-	inspection.offset_right = 260
-	inspection.offset_bottom = 218
+	inspection.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	inspection.offset_left = 16
+	inspection.offset_top = -280
+	inspection.offset_right = 536
+	inspection.offset_bottom = 282
 	inspection.add_theme_stylebox_override("panel",_panel_style(Color("#172731"),17))
 	var details := VBoxContainer.new()
 	inspection.add_child(details)
@@ -229,7 +284,10 @@ func _build_hud() -> void:
 	case_label = _label(details,"",22)
 	details.add_child(_button("Kayıt sorgula",_query_record,Vector2(480,54)))
 	records_label = _label(details,"",19)
-	details.add_child(_button("Eşyayı incele",_query_item,Vector2(480,54)))
+	trunk_button = _button("Bagajı aç",_toggle_trunk,Vector2(480,46))
+	details.add_child(trunk_button)
+	item_button = _button("Eşyayı incele",_query_item,Vector2(480,46))
+	details.add_child(item_button)
 	item_label = _label(details,"",19)
 	item_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	item_label.custom_minimum_size.x = 480
@@ -253,18 +311,22 @@ func _build_hud() -> void:
 	menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	menu.offset_left = 70
 	menu.offset_right = 565
-	menu.offset_top = -218
-	menu.offset_bottom = 218
+	menu.offset_top = -308
+	menu.offset_bottom = 310
 	menu.add_theme_stylebox_override("panel",_panel_style(Color(0.04,0.08,0.12,0.97),18))
 	var menu_col := VBoxContainer.new()
 	menu.add_child(menu_col)
 	menu_col.add_theme_constant_override("separation",16)
 	_label(menu_col,"ASAYİŞ 34",48,Color("#eef5fa"))
-	_label(menu_col,"MOTORİZE DEVRİYE  /  0.2.0",20,Color("#9dd4ec"))
+	_label(menu_col,"MOTORİZE DEVRİYE  /  0.3.0",20,Color("#9dd4ec"))
 	_label(menu_col,"Tek oyunculu • Çevrimdışı",19)
 	menu_col.add_child(_button("VARDİYAYA DEVAM ET",_hide_menu,Vector2(470,68)))
 	menu_col.add_child(_button("KAMERA: FPS / TPS",_toggle_camera,Vector2(470,52)))
-	menu_col.add_child(_button("FPS GÖSTERGESİ",_toggle_fps,Vector2(470,52)))
+	menu_col.add_child(_button("FPS GÖSTERGESİ",_toggle_fps,Vector2(470,46)))
+	radio_button = _button("TELSİZ SESİ: AÇIK",_toggle_radio,Vector2(470,44))
+	menu_col.add_child(radio_button)
+	graphics_button = _button("GRAFİK: STANDART",_toggle_graphics,Vector2(470,44))
+	menu_col.add_child(graphics_button)
 	var legal := _label(menu_col,"Kurgusal simülasyon. Kamu kurumlarıyla resmî bağlantısı yoktur.",17,Color("#b1bec8"))
 	legal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	legal.custom_minimum_size.x = 450
@@ -281,6 +343,115 @@ func _hide_menu() -> void:
 func _toggle_fps() -> void:
 	fps_label.visible = not fps_label.visible
 
+func _say(message: String) -> void:
+	status = message
+	if radio != null and not test_mode:
+		radio.announce(message)
+
+func _toggle_graphics() -> void:
+	low_graphics = not low_graphics
+	for child in district.get_children():
+		if child is DirectionalLight3D:
+			child.shadow_enabled = not low_graphics
+	graphics_button.text = "GRAFİK: PERFORMANS" if low_graphics else "GRAFİK: STANDART"
+
+func _cargo_tap(pos: Vector2) -> bool:
+	if not inspection.visible or not trunk_open:
+		return false
+	var target: Vector2 = camera.unproject_position(trunk.cargo.global_position)
+	if pos.distance_to(target)<90.0:
+		_query_item()
+		return true
+	return false
+
+func _toggle_radio() -> void:
+	if radio != null:
+		radio.enabled = not radio.enabled
+		radio_button.text = "TELSİZ SESİ: AÇIK" if radio.enabled else "TELSİZ SESİ: KAPALI"
+
+func _set_car_collision(actor: Node3D, value: bool) -> void:
+	for child in actor.get_children():
+		if child is CollisionObject3D:
+			child.collision_layer = 1 if value else 0
+			child.collision_mask = 1 if value else 0
+
+func _reset_stop() -> void:
+	stop_requested = false
+	car_ready = false
+	trunk_open = false
+	trunk.lid.rotation.x = 0.0
+	trunk.cargo.hide()
+	cargo_label.hide()
+	car.position = District.CHECKPOINT+Vector3(3.2,0,-18)
+	car.show()
+	_set_car_collision(car,true)
+
+func _tick_stop(delta: float) -> void:
+	if not stop_requested or car_ready:
+		return
+	var goal := District.CHECKPOINT+Vector3(3.2,0,0)
+	car.position = car.position.move_toward(goal,delta*6.0)
+	if car.position.distance_to(goal)<0.05:
+		car_ready = true
+		_say("Merkez: Araç durdu. Kontrole başlayabilirsin.")
+		_refresh_hud()
+
+func _toggle_trunk() -> void:
+	if not inspection.visible:
+		return
+	trunk_open = not trunk_open
+	trunk.cargo.visible = trunk_open
+	cargo_label.visible = trunk_open
+	_update_case()
+
+func _start_pursuit() -> void:
+	if mission.phase != Mission.Phase.RETURN or pursuit_state != 0:
+		return
+	pursuit_state = 1
+	pursuit_time = 0
+	follow_time = 0
+	pursuit_direction = 1.0
+	pursuit_car.position = Vector3(3.2,0,-24)
+	pursuit_car.rotation.y = PI
+	pursuit_car.show()
+	pursuit_marker.show()
+	_set_car_collision(pursuit_car,true)
+	_say("Merkez: Aranan araç ihbarı. İkazı aç, güvenli mesafede takip et.")
+	_refresh_hud()
+
+func _tick_pursuit(delta: float) -> void:
+	if pursuit_state != 1:
+		return
+	pursuit_time += delta
+	pursuit_car.position.z += pursuit_direction*10.0*delta
+	if absf(pursuit_car.position.z)>64:
+		pursuit_direction *= -1
+		pursuit_car.position.z = clampf(pursuit_car.position.z,-64,64)
+		pursuit_car.position.x = 3.2*pursuit_direction
+		pursuit_car.rotation.y = PI if pursuit_direction>0 else 0.0
+	var dist: float = bike.global_position.distance_to(pursuit_car.global_position)
+	if riding and bike.siren_on and dist>=5.0 and dist<=19.0:
+		follow_time += delta
+	else:
+		follow_time = maxf(0.0,follow_time-delta*0.3)
+	if follow_time>=5.0:
+		pursuit_state = 2
+		mission.xp += 200
+		mission.shift_score += 200
+		_say("Merkez: Takip tamamlandı. Destek ekipleri devraldı. +200 XP.")
+		_end_pursuit()
+	elif pursuit_time>=65.0:
+		pursuit_state = 3
+		_say("Merkez: Takip süresi doldu. Vardiya raporu için geri dön.")
+		_end_pursuit()
+
+func _end_pursuit() -> void:
+	pursuit_car.hide()
+	pursuit_marker.hide()
+	_set_car_collision(pursuit_car,false)
+	_save()
+	_refresh_hud()
+
 func _physics_process(delta: float) -> void:
 	if player == null:
 		return
@@ -290,7 +461,7 @@ func _physics_process(delta: float) -> void:
 		stick = Vector2.ZERO
 	if riding:
 		bike.drive(stick,delta)
-		player.global_position = bike.global_position+Vector3(0,1.1,0.25)
+		player.global_position = bike.global_position+bike.global_basis.z*0.25+Vector3(0,1.1,0)
 		player_visual.rotation.y = bike.rotation.y
 		player_visual.rotation.z = bike.lean
 		for limb in limbs:
@@ -308,11 +479,25 @@ func _physics_process(delta: float) -> void:
 		for i in range(limbs.size()):
 			var amplitude := 0.6*minf(1,Vector2(player.velocity.x,player.velocity.z).length()/SPEED)
 			limbs[i].rotation.x = sin(Time.get_ticks_msec()*0.014)*amplitude*(-1 if i%2==0 else 1)
+	if not menu.visible:
+		traffic.tick(delta)
+		_tick_stop(delta)
+		_tick_pursuit(delta)
+	trunk.lid.rotation.x = move_toward(trunk.lid.rotation.x,-1.1 if trunk_open else 0.0,delta*5.0)
 	_update_camera(delta)
-	_update_telemetry()
+	telemetry_elapsed += delta
+	if telemetry_elapsed>=0.12:
+		telemetry_elapsed = 0
+		_update_telemetry()
 	joystick_knob.position = Vector2(50,50)+stick*48
 
 func _update_camera(delta: float) -> void:
+	if inspection.visible:
+		var focus: Vector3 = car.global_position+car.global_basis.z*1.25+Vector3.UP*1.05
+		var desired: Vector3 = focus+car.global_basis.z*3.5+Vector3.UP*2.1-car.global_basis.x*1.3
+		camera.global_position = camera.global_position.lerp(desired,minf(1,delta*10))
+		camera.look_at(focus,Vector3.UP)
+		return
 	var yaw: float = cam_yaw
 	if riding:
 		yaw = bike.rotation.y+cam_yaw
@@ -352,7 +537,10 @@ func _input(event: InputEvent) -> void:
 				b.pressed.emit()
 				get_viewport().set_input_as_handled()
 				return
-		if inspection.visible or menu.visible:
+		if inspection.visible:
+			_cargo_tap(event.position)
+			return
+		if menu.visible:
 			return
 		var screen := get_viewport().get_visible_rect().size
 		if event.position.x>screen.x-310 and event.position.y>screen.y-170:
@@ -367,6 +555,8 @@ func _input(event: InputEvent) -> void:
 			movement = (event.position-move_origin).limit_length(90)/90.0
 		elif event.index == touch_look_id:
 			_look(event.relative)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_cargo_tap(event.position)
 	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		_look(event.relative)
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -418,18 +608,30 @@ func _interact() -> void:
 			status = "Yaya devriye."
 	elif _near(District.STATION,4.2) and mission.phase in [Mission.Phase.STATION,Mission.Phase.DONE,Mission.Phase.RETURN]:
 		if mission.phase == Mission.Phase.RETURN:
+			if pursuit_state == 1:
+				_say("Önce aktif takibi tamamla.")
+				_refresh_hud()
+				return
 			mission.finish()
 			status = "Vardiya tamamlandı! Rapor: %d puan. +100 XP" % mission.shift_score
 			_save()
 		else:
 			mission.start()
 			_save()
-			status = "Merkez: Kuzey yolundaki kontrol noktasına git."
+			pursuit_state = 0
+			_reset_stop()
+			_say("Merkez: Kuzey yolundaki kontrol noktasına git.")
 	elif _near(District.CHECKPOINT,6.8) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT]:
 		if mission.phase == Mission.Phase.TRAVEL:
 			mission.arrive()
 			_save()
-		_open_inspection()
+		if not stop_requested:
+			stop_requested = true
+			_say("Merkez: Sıradaki araç kontrol noktasına yaklaşıyor.")
+		elif not car_ready:
+			_say("Araç tamamen durana kadar bekle.")
+		else:
+			_open_inspection()
 	elif _near(bike.global_position,2.5):
 		riding = true
 		player.collision_layer = 0
@@ -450,12 +652,18 @@ func _open_inspection() -> void:
 
 func _close_inspection() -> void:
 	inspection.hide()
+	trunk_open = false
+	trunk.cargo.hide()
+	cargo_label.hide()
+	camera_snap = true
 
 func _query_record() -> void:
 	mission.checked_id = true
 	_update_case()
 
 func _query_item() -> void:
+	if not trunk_open or not inspection.visible:
+		return
 	mission.checked_item = true
 	_update_case()
 
@@ -464,11 +672,14 @@ func _decision(report: bool) -> void:
 	status = result.message
 	if result.ok:
 		_save()
+		_close_inspection()
 		if mission.phase == Mission.Phase.RETURN:
-			inspection.hide()
-			status += " Merkeze dön ve vardiyanı tamamla."
+			status += " Merkeze dön veya takip ihbarını kabul et."
+			car.hide()
+			_set_car_collision(car,false)
 		else:
-			_update_case()
+			_reset_stop()
+			status += " Sıradaki aracı durdur."
 	_refresh_hud()
 
 func _update_case() -> void:
@@ -477,7 +688,13 @@ func _update_case() -> void:
 	car.get_node("BodyPaint").material_override = district.mat(paints[(mission.case_index+mission.shifts)%paints.size()])
 	case_label.text = "Araç %d/%d  •  %s  •  %s" % [mission.case_index+1,Mission.CASES.size(),c.plate,c.name]
 	records_label.text = c.record if mission.checked_id else "Kayıt henüz sorgulanmadı."
-	item_label.text = c.item if mission.checked_item else "Eşya henüz incelenmedi."
+	item_label.text = c.item if mission.checked_item else "Bagajı aç ve eşyayı incele."
+	trunk_button.text = "Bagajı kapat" if trunk_open else "Bagajı aç"
+	item_button.disabled = not trunk_open
+	trunk.cargo.material_override = district.mat(Color("#92775e") if not c.evidence else Color("#717e88"))
+	var shapes := [Vector3(0.64,0.28,0.62),Vector3(0.76,0.35,0.48),Vector3(0.42,0.32,0.42),Vector3(0.72,0.18,0.32),Vector3(0.61,0.23,0.42)]
+	trunk.cargo.scale = shapes[(mission.case_index+mission.shifts)%shapes.size()]
+	cargo_label.text = "İNCELENDİ" if mission.checked_item else "EŞYAYI İNCELE"
 	report_button.disabled = not (mission.checked_id and mission.checked_item)
 	release_button.disabled = report_button.disabled
 
@@ -485,6 +702,7 @@ func _refresh_hud() -> void:
 	var tasks := ["VARDİYA AL","KONTROL NOKTASINA GİT","ARAÇLARI DEĞERLENDİR","MERKEZE DÖN","VARDİYA TAMAMLANDI"]
 	mission_label.text = tasks[mission.phase]
 	info_label.text = status
+	pursuit_button.visible = mission.phase == Mission.Phase.RETURN and pursuit_state == 0
 	var dest := District.CHECKPOINT if mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT] else District.STATION
 	marker.position = dest+Vector3(0,3.5,0)
 	last_marker_distance = -1
@@ -501,18 +719,22 @@ func _update_telemetry() -> void:
 	elif _near(District.STATION,4.2) and mission.phase in [Mission.Phase.STATION,Mission.Phase.DONE,Mission.Phase.RETURN]:
 		action_button.text = "VARDİYA RAPORU" if mission.phase == Mission.Phase.RETURN else "VARDİYA AL"
 	elif _near(District.CHECKPOINT,6.8) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT]:
-		action_button.text = "ARAÇ KONTROLÜ"
+		action_button.text = "ARACI DURDUR" if not stop_requested else ("ARAÇ KONTROLÜ" if car_ready else "ARAÇ BEKLENİYOR")
 	elif _near(bike.global_position,2.5):
 		action_button.text = "MOTORA BİN"
 	else:
 		action_button.text = "ETKİLEŞİM"
+	if pursuit_state == 1:
+		mission_label.text = "TAKİP  %d sn  |  %d%%" % [int(65-pursuit_time),int(follow_time*20)]
+		marker.position = pursuit_car.position+Vector3(0,3.5,0)
+		marker.text = "ARANAN ARAÇ  %d m" % int(player.position.distance_to(pursuit_car.position))
 
 func _save() -> void:
 	if test_mode:
 		return
 	var f := FileAccess.open(SAVE_FILE,FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(mission.snapshot()))
+		f.store_string(JSON.stringify(mission.snapshot().merged({"pursuit_state":pursuit_state})))
 
 func _load() -> void:
 	if FileAccess.file_exists(SAVE_FILE):
@@ -525,5 +747,8 @@ func _load() -> void:
 				mission.phase = clampi(int(data.get("phase",0)),0,Mission.Phase.DONE)
 				mission.case_index = clampi(int(data.get("case_index",0)),0,Mission.CASES.size())
 				mission.shift_score = int(data.get("shift_score",0))
+				pursuit_state = clampi(int(data.get("pursuit_state",0)),0,3)
+				if pursuit_state == 1:
+					pursuit_state = 0
 				if mission.phase == Mission.Phase.INSPECT and mission.case_index >= Mission.CASES.size():
 					mission.phase = Mission.Phase.RETURN

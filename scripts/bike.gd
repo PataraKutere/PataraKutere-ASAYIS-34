@@ -35,6 +35,12 @@ func build(district: Node3D) -> void:
 		district.piece(visual,Vector3(x,0.81,0.83),Vector3(0.30,0.47,0.68),Color("#272e36"))
 	light = district.piece(visual,Vector3(0,1.17,0.87),Vector3(0.38,0.12,0.18),Color("#3993d6"))
 	light.hide()
+	for x in [-0.30,0.30]:
+		district.piece(visual,Vector3(x,0.67,-0.71),Vector3(0.08,0.71,0.08),Color("#a0a8ab"),"cylinder")
+		district.piece(visual,Vector3(x*1.8,1.30,-0.66),Vector3(0.24,0.12,0.17),Color("#252c32"))
+	district.piece(visual,Vector3(0,0.95,-1.0),Vector3(0.36,0.20,0.12),Color("#f0ead0"))
+	district.piece(visual,Vector3(0,0.74,1.17),Vector3(0.26,0.15,0.10),Color("#a7202c"))
+	district.piece(visual,Vector3(0.37,0.42,0.54),Vector3(0.13,0.12,1.06),Color("#898f92"))
 
 func drive(stick: Vector2, delta: float) -> void:
 	var throttle := -stick.y

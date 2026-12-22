@@ -110,6 +110,11 @@ func build() -> void:
 			piece(self,Vector3(side*7.9,2.9,z+4),Vector3(0.14,5.8,0.14),Color("#717477"),"cylinder")
 			piece(self,Vector3(side*7.5,5.7,z+4),Vector3(0.85,0.17,0.35),Color("#e5ded0"))
 	for side in [-1,1]:
+		for k in range(7):
+			piece(self,Vector3(-5.4+k*1.8,0.027,side*10.5),Vector3(0.9,0.02,2.2),Color("#d9d9d0"))
+		for z in [-49,-18,18,49]:
+			piece(self,Vector3(side*8.5,0.4,z),Vector3(0.55,0.8,0.65),Color("#536d66"))
+	for side in [-1,1]:
 		solid(Vector3(side*82,1,0),Vector3(0.4,2,164),Color("#929b91"))
 		solid(Vector3(0,1,side*82),Vector3(164,2,0.4),Color("#929b91"))
 
@@ -161,7 +166,8 @@ func make_car(pos: Vector3, shade: Color) -> Node3D:
 	for x in [-0.66,0.66]:
 		piece(car,Vector3(x,0.72,-2.08),Vector3(0.45,0.18,0.04),Color("#f2e6ca"))
 		piece(car,Vector3(x,0.72,2.08),Vector3(0.45,0.18,0.04),Color("#dd4942"))
-	var body := StaticBody3D.new()
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = false
 	car.add_child(body)
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -169,4 +175,26 @@ func make_car(pos: Vector3, shade: Color) -> Node3D:
 	col.shape = shape
 	col.position.y = 0.76
 	body.add_child(col)
+	# Additional original vehicle trim: grille, mirrors, bumpers, plates and wheel hubs.
+	piece(car,Vector3(0,0.46,-2.08),Vector3(1.65,0.20,0.10),Color("#273139"))
+	piece(car,Vector3(0,0.46,2.08),Vector3(1.65,0.20,0.10),Color("#273139"))
+	piece(car,Vector3(0,0.61,2.15),Vector3(0.52,0.16,0.04),Color("#e5e7e3"))
+	for x in [-1.01,1.01]:
+		piece(car,Vector3(x,1.14,-0.75),Vector3(0.23,0.17,0.32),shade)
 	return car
+
+func add_trunk(car: Node3D) -> Dictionary:
+	var tray := Node3D.new()
+	car.add_child(tray)
+	tray.position = Vector3(0,1.0,1.35)
+	piece(tray,Vector3(0,0,0),Vector3(1.52,0.07,1.0),Color("#242b31"))
+	for x in [-0.75,0.75]:
+		piece(tray,Vector3(x,0.11,0),Vector3(0.09,0.22,1.0),Color("#39444a"))
+	var lid := Node3D.new()
+	tray.add_child(lid)
+	lid.position = Vector3(0,0.23,-0.5)
+	piece(lid,Vector3(0,0,0.50),Vector3(1.62,0.10,1.04),Color("#465d70"))
+	var cargo := piece(tray,Vector3(0,0.18,0.12),Vector3(0.64,0.28,0.62),Color("#92775e"))
+	cargo.hide()
+	return {"lid":lid,"cargo":cargo}
+
