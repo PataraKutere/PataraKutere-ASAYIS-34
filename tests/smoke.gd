@@ -21,19 +21,29 @@ func _test() -> void:
 	check(not m.arrive(),"cannot arrive before accepting")
 	check(m.start() and m.arrive(),"mission accepted and arrival")
 	check(not m.assess(true).ok,"cannot decide without inspection")
-	m.checked_id = true
-	m.checked_item = true
+	m.checked_id=true
+	check(not m.can_decide(),"clean ID alone insufficient")
+	m.checked_plate=true
+	check(m.can_decide() and not m.search_needed(),"clean vehicle can leave without search")
+	check(not m.accept_zone(0),"unjustified search blocked")
 	check(not m.assess(true).correct and m.xp==0,"unjustified report penalized")
-	m.checked_id = true
-	m.checked_item = true
-	check(m.assess(true).correct and m.xp==100,"fictional wanted record reported")
-	for i in range(3):
-		m.checked_id = true
-		m.checked_item = true
-		var c: Dictionary = m.current_case()
-		check(m.assess(c.wanted or c.evidence).correct,"case %d correct decision"%i)
+	m.checked_id=true
+	check(m.has_match() and m.can_decide() and not m.search_needed(),"wanted person can be reported without plate or search")
+	check(m.assess(true).correct and m.xp==100,"wanted person reported directly")
+	m.checked_id=true
+	m.checked_plate=true
+	check(m.search_needed() and not m.can_decide(),"only justified search gates decision")
+	check(not m.accept_zone(0) and m.accept_zone(1),"wrong zone blocked, correct zone enough")
+	check(m.assess(true).correct and m.xp==200,"evidence case completed")
 	check(m.phase==M.Phase.RETURN and m.finish(),"return and finish")
-	check(m.xp==500 and m.shifts==1 and not m.finish(),"score and no repeated reward")
+	check(m.xp==300 and m.shifts==1 and not m.finish(),"score and no repeated reward")
+	var plate_case=M.new()
+	plate_case.start()
+	plate_case.shifts=1
+	plate_case.arrive()
+	plate_case.case_index=1
+	plate_case.checked_plate=true
+	check(plate_case.has_match() and plate_case.can_decide() and not plate_case.search_needed(),"wanted plate independent of person")
 	var game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await _frames(8)
@@ -43,6 +53,7 @@ func _test() -> void:
 	check(game.player.is_inside_tree() and game.bike.is_inside_tree(),"3D actors spawned")
 	game._interact()
 	check(game.mission.phase==M.Phase.TRAVEL,"station interaction")
+	check(game.incident_button.visible and game.pursuit_button.visible,"dispatch available at start of patrol")
 	game.player.position = game.bike.position+Vector3(1.6,1.0,0)
 	await _frames(3)
 	game._interact()
@@ -85,45 +96,56 @@ func _test() -> void:
 	await _frames(45)
 	check(npc.position.distance_to(npc_start)>0.1,"moving city traffic")
 	check(ped.position.distance_to(ped_start)>0.1,"moving pedestrian")
-	for i in range(M.CASES.size()):
+	for i in range(M.CASES_PER_SHIFT):
 		game._interact()
 		check(game.stop_requested and not game.inspection.visible,"stop requested before opening %d"%i)
 		game._tick_stop(4.0)
 		check(game.car_ready,"car stopped %d"%i)
 		game._interact()
 		check(game.inspection.visible and game.mission.phase==M.Phase.INSPECT,"inspection opens after stop %d"%i)
-		check(game.report_button.disabled,"inspection needs both checks")
+		check(game.report_button.disabled,"inspection initially gated")
+		var c: Dictionary=game.mission.current_case()
 		game._query_record()
-		game._query_item()
-		check(not game.mission.checked_item,"closed trunk blocks inspection")
-		game._toggle_trunk()
-		check(game.trunk_open and game.trunk.cargo.visible,"trunk and cargo visible")
-		game._query_item()
-		check(not game.mission.checked_item,"one zone never unlocks decision")
-		game._toggle_cabin()
-		game._query_item()
-		check(not game.mission.checked_item,"two zones never unlock decision")
-		game._cycle_zone()
-		game._query_item()
-		check(not game.report_button.disabled,"case %d action unlocked"%i)
-		var c: Dictionary = game.mission.current_case()
-		game._decision(c.wanted or c.evidence)
+		if c.wanted:
+			check(not game.report_button.disabled and game.trunk_button.disabled,"wanted person immediate report, no trunk")
+		else:
+			game._query_plate()
+			if c.reason.is_empty():
+				check(not game.release_button.disabled and game.trunk_button.disabled,"clean vehicle may leave without search")
+			else:
+				check(game.report_button.disabled and not game.cabin_button.disabled,"only justified zone accessible")
+				game._query_item()
+				check(not game.mission.checked_item,"closed cabin blocks inspection")
+				game._toggle_cabin()
+				check(game.cabin_open and game.cabin.dash.visible,"cabin actually opened")
+				game._query_item()
+				check(game.mission.checked_item and not game.report_button.disabled,"one relevant zone unlocks decision")
+		game._decision(c.wanted or c.vehicle_wanted or c.evidence)
+		check(game.handover_state!=0 and not game.inspection.visible,"handover or departure begins")
+		for j in range(40):
+			game._tick_handover(0.25)
+		check(game.handover_state==0 and not game.support_car.visible,"handover finishes once")
 	check(not game.inspection.visible and game.mission.phase==M.Phase.RETURN,"all vehicles assessed")
 	check(game.pursuit_button.visible,"pursuit offer")
 	game._start_pursuit()
 	check(game.pursuit_state==1 and game.pursuit_car.visible,"pursuit started")
 	game.riding = true
 	game.bike.siren_on = true
-	for i in range(11):
+	game.bike.position=game.pursuit_car.position+game.pursuit_car.basis.z*8.0
+	game.bike.speed=0
+	game._tick_pursuit(0.5)
+	check(game.follow_time==0,"stationary bike cannot earn pursuit progress")
+	game.bike.speed=8.0
+	for i in range(18):
 		game.bike.position = game.pursuit_car.position+game.pursuit_car.basis.z*8.0
 		game._tick_pursuit(0.5)
-	check(game.pursuit_state==2 and not game.pursuit_car.visible and game.mission.xp==700,"pursuit completed with reward")
+	check(game.pursuit_state==2 and not game.pursuit_car.visible and game.mission.xp==500,"pursuit completed with reward")
 	game.riding = false
 	game.bike.siren_on = false
 	game.player.position = D.STATION+Vector3(0,1,1)
 	await _frames(4)
 	game._interact()
-	check(game.mission.phase==M.Phase.DONE and game.mission.xp==800,"complete real scene shift")
+	check(game.mission.phase==M.Phase.DONE and game.mission.xp==600,"complete real scene shift")
 	game._toggle_camera()
 	check(game.first_person,"camera toggle")
 	game._toggle_siren()
@@ -137,8 +159,8 @@ func _test() -> void:
 	game.mission.phase = M.Phase.RETURN
 	game.pursuit_state = 0
 	game._start_pursuit()
-	game._tick_pursuit(65.0)
-	check(game.pursuit_state==3 and game.mission.xp==800,"timeout has no reward")
+	game._tick_pursuit(90.0)
+	check(game.pursuit_state==3 and game.mission.xp==600,"timeout has no reward")
 	game.calls.reset(0)
 	check(game.partner.is_inside_tree() and game.world_audio.is_inside_tree(),"companion and ambient audio spawned")
 	game.riding=true
@@ -153,15 +175,26 @@ func _test() -> void:
 		game._interact()
 		check(game.incident_panel.visible and game.incident_report.disabled,"incident interaction gated")
 		game._incident_query()
-		game._incident_search()
-		if game.calls.current().type=="operation":
-			check(not game.calls.collect(0) and game.incident_report.disabled,"unique evidence required")
+		if game.calls.current().type=="delivery":
+			var choice:=0
+			game._incident_choose(choice)
+			check(game.calls.checked_item,"lost property matched to description")
+		elif game.calls.current().type=="operation":
 			game._incident_search()
-			game._incident_search()
+			check(not game.incident_panel.visible,"evidence requires walking in world")
+			game.player.position=game.calls.current().position+Vector3(0,1,-4)
+			game._world_incident_interact()
+			check(game.calls.collected==0,"remote evidence pickup rejected")
+			for e in game.incident_props.evidence:
+				game.player.global_position=e.global_position+Vector3.UP*0.4
+				game._world_incident_interact()
+			check(game.calls.checked_item and game.incident_panel.visible,"three physical evidence points unlock report")
+		else:
+			check(not game.incident_report.disabled,"wanted person report needs no item search")
 		check(not game.incident_report.disabled,"incident decision unlocked")
 		game._incident_decide(game.calls.current().report)
 		check(not game.calls.active and not game.incident_panel.visible,"incident completed")
-	check(game.calls.completed==3 and game.mission.xp==1340 and not game.calls.offer(),"incident chain rewards once")
+	check(game.calls.completed==3 and game.mission.xp==1140 and not game.calls.offer(),"incident chain rewards once")
 	var seen: Dictionary={}
 	var calls_script=preload("res://scripts/incidents.gd")
 	for shift in range(7):
@@ -214,5 +247,33 @@ func _test() -> void:
 	var restored=preload("res://scripts/incidents.gd").new()
 	restored.restore(game.calls.snapshot())
 	check(restored.completed==3 and not restored.offer(),"incident progress persists")
+	game.mission.phase=M.Phase.TRAVEL
+	game.stop_requested=false
+	game._check_patrol_return()
+	check(game.mission.phase==M.Phase.RETURN,"incident-only patrol can finish without checkpoint")
+	var delivery=calls_script.new()
+	delivery.reset(0)
+	delivery.cursor=1
+	delivery.accept()
+	delivery.checked_id=true
+	check(not delivery.choose_item(1) and not delivery.can_decide(),"wrong lost-item choice rejected")
+	check(delivery.choose_item(0) and delivery.decide(false).reward==150,"correct lost item reduced reward after error")
+	check(game.minimap.is_inside_tree(),"live minimap present")
+	game.calls.reset(1)
+	game.calls.cursor=2
+	game.mission.phase=M.Phase.TRAVEL
+	game._accept_incident()
+	check(game.calls.current().type=="hazard" and game.hazard_props.site.visible,"roadside assistance dispatch spawns scene")
+	game.player.position=game.calls.current().position+Vector3.UP
+	game._open_incident()
+	game._incident_query()
+	game._incident_search()
+	check(not game.incident_panel.visible,"hazard requires world interaction")
+	for target in game.hazard_props.targets:
+		game.player.global_position=target.global_position+Vector3.UP
+		game._world_incident_interact()
+	check(game.hazard_props.cones[0].visible and game.hazard_props.cones[1].visible and game.calls.checked_item,"two physical warning props placed")
+	game._incident_decide(false)
+	check(not game.calls.active and not game.hazard_props.site.visible,"roadside assistance resolved")
 	print("SMOKE RESULT: ",failures," failures")
 	quit(0 if failures==0 else 1)

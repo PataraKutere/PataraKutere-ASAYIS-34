@@ -1,4 +1,5 @@
 extends Node3D
+const Minimap = preload("res://scripts/minimap.gd")
 const District = preload("res://scripts/district.gd")
 const Bike = preload("res://scripts/bike.gd")
 const Mission = preload("res://scripts/mission.gd")
@@ -9,6 +10,8 @@ const Partner = preload("res://scripts/partner.gd")
 const WorldAudio = preload("res://scripts/world_audio.gd")
 const SAVE_FILE := "user://asayis34_save.json"
 const SPEED := 5.2
+const PURSUIT_SECONDS := 90.0
+const FOLLOW_REQUIRED := 8.0
 var district: Node3D
 var player: CharacterBody3D
 var bike: CharacterBody3D
@@ -41,7 +44,7 @@ var report_button: Button
 var release_button: Button
 var joystick: Control
 var joystick_knob: Panel
-var status := "Merkeze yaklaş ve vardiya al."
+var status := "Yeşil işarete yaklaş, vardiya al. Sol alan hareket, sağ alan kamera."
 var camera_snap := true
 var test_mode := false
 var menu: PanelContainer
@@ -83,6 +86,7 @@ var incident_search: Button
 var incident_id: Button
 var incident_person: Node3D
 var incident_props: Dictionary
+var hazard_props: Dictionary
 var incident_marker: Label3D
 var career_label: Label
 var cabin: Dictionary
@@ -92,6 +96,18 @@ var selected_zone := 0
 var cabin_button: Button
 var zone_button: Button
 var pursuit_entry: Dictionary = {}
+var minimap: Control
+var plate_button: Button
+var identity_button: Button
+var delivery_buttons: Array[Button] = []
+var support_car: Node3D
+var support_light: Node3D
+var handover_state := 0
+var handover_elapsed := 0.0
+var handover_arrived := false
+var support_driver: Node3D
+var checkpoint_driver: Node3D
+var shift_summary: Label
 var riding_arms: Array[Node3D] = []
 
 func _ready() -> void:
@@ -168,6 +184,11 @@ func _build_world() -> void:
 	add_child(camera)
 	car = district.make_car(District.CHECKPOINT+Vector3(5.55,0,18),Color("#536d86"))
 	car.rotation.y = 0.0
+	checkpoint_driver = Node3D.new()
+	car.add_child(checkpoint_driver)
+	checkpoint_driver.position=Vector3(-0.38,1.08,-0.28)
+	district.piece(checkpoint_driver,Vector3(0,0.20,0),Vector3(0.30,0.34,0.28),Color("#ab846a"),"sphere")
+	district.piece(checkpoint_driver,Vector3.ZERO,Vector3(0.32,0.36,0.30),Color("#526776"))
 	trunk = district.add_trunk(car)
 	cabin = district.add_cabin(car)
 	partner = Partner.new()
@@ -183,6 +204,7 @@ func _build_world() -> void:
 		district.piece(incident_person,Vector3(x*2.5,1.13,0),Vector3(0.18,0.65,0.19),Color("#657d83"))
 	incident_person.hide()
 	incident_props = district.make_incident_props(self)
+	hazard_props=district.make_hazard_props(self)
 	incident_marker = Label3D.new()
 	add_child(incident_marker)
 	incident_marker.text = "İHBAR"
@@ -226,7 +248,20 @@ func _build_world() -> void:
 	marker.no_depth_test = true
 	marker.modulate = Color("#f5ce76")
 	add_child(marker)
+	support_car=district.make_car(Vector3(5.55,0,-18),Color("#b7c6ce"))
+	district.piece(support_car,Vector3(0,1.56,-0.25),Vector3(1.02,0.12,0.24),Color("#334d62"))
+	support_light=district.piece(support_car,Vector3(-0.37,1.65,-0.25),Vector3(0.32,0.14,0.20),Color("#6bbbea"))
+	support_driver=Node3D.new()
+	support_car.add_child(support_driver)
+	support_driver.position=Vector3(-0.38,1.08,-0.28)
+	district.piece(support_driver,Vector3(0,0.20,0),Vector3(0.30,0.34,0.28),Color("#b58f75"),"sphere")
+	support_car.hide()
+	_set_car_collision(support_car,false)
+	traffic.blockers.append(support_car)
 	traffic.blockers.append(car)
+	if mission.phase in [Mission.Phase.STATION,Mission.Phase.DONE,Mission.Phase.RETURN]:
+		car.hide()
+		_set_car_collision(car,false)
 	traffic.blockers.append(pursuit_car)
 	for p in [Vector3(-11,0,28),Vector3(11,0,-65),Vector3(39,0,11)]:
 		traffic.blockers.append(district.make_car(p,Color("#8c8e8b")))
@@ -290,6 +325,14 @@ func _build_hud() -> void:
 	fps_label = _label(telemetry,"",16)
 	speed_label = _label(telemetry,"",24)
 	career_label = _label(telemetry,"",15,Color("#b8d7dd"))
+	minimap=Minimap.new()
+	root_ui.add_child(minimap)
+	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	minimap.offset_left=-208
+	minimap.offset_right=-16
+	minimap.offset_top=180
+	minimap.offset_bottom=372
+	minimap.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var controls := VBoxContainer.new()
 	root_ui.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -345,11 +388,18 @@ func _build_hud() -> void:
 	inspection.add_theme_stylebox_override("panel",_panel_style(Color("#172731"),17))
 	var details := VBoxContainer.new()
 	inspection.add_child(details)
-	details.add_theme_constant_override("separation",10)
+	details.add_theme_constant_override("separation",7)
 	_label(details,"KONTROL RAPORU",25,Color("#9dd4ec"))
 	case_label = _label(details,"",22)
-	details.add_child(_button("Kayıt sorgula",_query_record,Vector2(480,54)))
-	records_label = _label(details,"",19)
+	var query_row := HBoxContainer.new()
+	details.add_child(query_row)
+	identity_button=_button("Şahıs sorgula",_query_record,Vector2(230,48))
+	query_row.add_child(identity_button)
+	plate_button=_button("Plaka sorgula",_query_plate,Vector2(230,48))
+	query_row.add_child(plate_button)
+	records_label = _label(details,"",17)
+	records_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	records_label.custom_minimum_size.x=478
 	trunk_button = _button("Bagajı aç",_toggle_trunk,Vector2(480,46))
 	var zones := HBoxContainer.new()
 	details.add_child(zones)
@@ -361,13 +411,13 @@ func _build_hud() -> void:
 	details.add_child(zone_button)
 	item_button = _button("Eşyayı incele",_query_item,Vector2(480,46))
 	details.add_child(item_button)
-	item_label = _label(details,"",19)
+	item_label = _label(details,"",17)
 	item_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	item_label.custom_minimum_size.x = 480
 	var choices := HBoxContainer.new()
 	details.add_child(choices)
 	release_button = _button("Kontrolü bitir",func(): _decision(false),Vector2(232,64))
-	report_button = _button("Merkeze bildir",func(): _decision(true),Vector2(232,64))
+	report_button = _button("İşlem başlat",func(): _decision(true),Vector2(232,64))
 	choices.add_child(release_button)
 	choices.add_child(report_button)
 	details.add_child(_button("Kapat",_close_inspection,Vector2(480,48)))
@@ -391,7 +441,7 @@ func _build_hud() -> void:
 	menu.add_child(menu_col)
 	menu_col.add_theme_constant_override("separation",16)
 	_label(menu_col,"ASAYİŞ 34",48,Color("#eef5fa"))
-	_label(menu_col,"MOTORİZE DEVRİYE  /  0.5.0",20,Color("#9dd4ec"))
+	_label(menu_col,"MOTORİZE DEVRİYE  /  0.6.0",20,Color("#9dd4ec"))
 	_label(menu_col,"Tek oyunculu • Çevrimdışı",19)
 	menu_col.add_child(_button("VARDİYAYA DEVAM ET",_hide_menu,Vector2(470,68)))
 	menu_col.add_child(_button("KAMERA: FPS / TPS",_toggle_camera,Vector2(470,52)))
@@ -428,6 +478,12 @@ func _build_incident_panel() -> void:
 	box.add_child(incident_id)
 	incident_search = _button("Eşyayı incele",_incident_search,Vector2(480,54))
 	box.add_child(incident_search)
+	var delivery_row:=HBoxContainer.new()
+	box.add_child(delivery_row)
+	for i in range(Incidents.OPTIONS.size()):
+		var choice := _button(Incidents.OPTIONS[i],_incident_choose.bind(i),Vector2(150,54))
+		delivery_row.add_child(choice)
+		delivery_buttons.append(choice)
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	incident_release = _button("İşlem yok",func(): _incident_decide(false),Vector2(230,60))
@@ -437,8 +493,21 @@ func _build_incident_panel() -> void:
 	box.add_child(_button("Kapat",_close_incident,Vector2(480,48)))
 	incident_panel.hide()
 
+func _dispatch_available() -> bool:
+	return mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT,Mission.Phase.RETURN] and not stop_requested and handover_state==0
+
+func _incident_choose(index: int) -> void:
+	if not incident_panel.visible or not calls.active:
+		return
+	if not calls.choose_item(index):
+		status="Eşya açıklaması eşleşmedi. XP ödülü azaldı."
+	else:
+		status="Eşya sahibiyle eşleşti."
+	_update_incident()
+	_refresh_hud()
+
 func _accept_incident() -> void:
-	if mission.phase != Mission.Phase.RETURN or pursuit_state==1 or not calls.accept():
+	if not _dispatch_available() or pursuit_state==1 or not calls.accept():
 		return
 	var c: Dictionary = calls.current()
 	incident_marker.position = c.position+Vector3.UP*3.1
@@ -448,6 +517,13 @@ func _accept_incident() -> void:
 		incident_props.site.show()
 		for evidence in incident_props.evidence:
 			evidence.show()
+	elif c.type=="hazard":
+		hazard_props.site.position=c.position
+		hazard_props.site.show()
+		for target in hazard_props.targets:
+			target.show()
+		for cone in hazard_props.cones:
+			cone.hide()
 	else:
 		incident_person.position = c.position
 		incident_person.show()
@@ -474,23 +550,50 @@ func _incident_query() -> void:
 	_update_incident()
 
 func _incident_search() -> void:
-	if not calls.active or not incident_panel.visible:
+	if not calls.active or not incident_panel.visible or not calls.checked_id:
 		return
-	if calls.current().type=="operation":
-		for i in range(3):
-			if calls.collect(i):
-				incident_props.evidence[i].hide()
-				break
-	else:
+	if calls.current().type in ["operation","hazard"]:
+		_close_incident()
+		status="İşaretli noktalara yaklaş ve ETKİLEŞİM tuşunu kullan."
+		_refresh_hud()
+	elif calls.current().type=="person" and not calls.current().report:
 		calls.checked_item=true
-	_update_incident()
+		_update_incident()
+
+func _world_incident_interact() -> void:
+	if calls.current().type not in ["operation","hazard"] or not calls.checked_id or calls.checked_item:
+		_open_incident()
+		return
+	var nearest:=-1
+	var best:=1.65
+	var is_hazard: bool=calls.current().type=="hazard"
+	var objects: Array=hazard_props.targets if is_hazard else incident_props.evidence
+	for i in range(objects.size()):
+		var e: Node3D=objects[i]
+		var offset: Vector3=e.global_position-player.global_position
+		var distance:=Vector2(offset.x,offset.z).length()
+		if e.visible and distance<best:
+			best=distance
+			nearest=i
+	if nearest>=0 and calls.collect(nearest):
+		objects[nearest].hide()
+		if is_hazard:
+			hazard_props.cones[nearest].show()
+		if calls.checked_item:
+			_open_incident()
+			status="Alan işaretlendi. Raporunu gönder." if is_hazard else "Üç delil doğrulandı. Raporunu gönder."
+		else:
+			status="İşaret yerleştirildi. Sonraki noktaya yaklaş." if is_hazard else "Delil kaydedildi. Sonraki etikete yaklaş."
+	else:
+		status="Henüz işaretlenen noktaya yeterince yakın değilsin."
+	_refresh_hud()
 
 func _incident_tap(pos: Vector2) -> bool:
-	if not incident_panel.visible or not calls.active or calls.current().type!="operation":
+	if not incident_panel.visible or not calls.active or not calls.checked_id or calls.current().type!="operation":
 		return false
 	for i in range(3):
 		var e: Node3D = incident_props.evidence[i]
-		if e.visible and not camera.is_position_behind(e.global_position) and pos.distance_to(camera.unproject_position(e.global_position))<72.0 and calls.collect(i):
+		if e.visible and _near(e.global_position,1.65) and not camera.is_position_behind(e.global_position) and pos.distance_to(camera.unproject_position(e.global_position))<72.0 and calls.collect(i):
 			e.hide()
 			_update_incident()
 			return true
@@ -501,29 +604,40 @@ func _update_incident() -> void:
 	incident_title.text=c.title.to_upper()
 	incident_info.text=("KAYIT: "+c.record if calls.checked_id else "Kayıt sorgusu bekleniyor.")+"\n"+("EŞYA: "+c.item if calls.checked_item else "İnceleme bekleniyor.")
 	if c.type=="operation":
-		incident_search.text="Delil etiketini kaydet (%d/3)"%(int(bool(calls.collected&1))+int(bool(calls.collected&2))+int(bool(calls.collected&4)))
+		incident_search.text="Sahada delil topla (%d/3)"%(int(bool(calls.collected&1))+int(bool(calls.collected&2))+int(bool(calls.collected&4)))
+	elif c.type=="hazard":
+		incident_search.text="Sahada işaretle (%d/2)"%(int(bool(calls.collected&1))+int(bool(calls.collected&2)))
 	else:
-		incident_search.text="Kişisel eşyayı değerlendir"
-	incident_search.disabled=calls.checked_item
-	incident_report.disabled=not(calls.checked_id and calls.checked_item)
+		incident_search.text="Eşyayı değerlendir"
+	incident_search.visible=c.type!="delivery" and not(c.type=="person" and c.report)
+	incident_search.disabled=calls.checked_item or not calls.checked_id
+	for button in delivery_buttons:
+		button.visible=c.type=="delivery"
+		button.disabled=not calls.checked_id or calls.checked_item
+	if c.type=="delivery":
+		incident_info.text+="\n"+("Eşya eşleşti." if calls.checked_item else "Açıklamaya uyan eşyayı seç. Hata: %d"%calls.wrong_choices)
+	elif c.type=="person" and c.report and calls.checked_id:
+		incident_info.text+="\nKayıt eşleşti. Ek arama gerekmiyor."
+	incident_report.disabled=not calls.can_decide()
 	incident_release.disabled=incident_report.disabled
 
 func _incident_decide(report: bool) -> void:
 	var result: Dictionary = calls.decide(report)
 	if not result.ok:
 		return
-	mission.xp=maxi(0,mission.xp+int(result.reward))
-	mission.shift_score+=int(result.reward)
+	mission.record_result(result.correct,int(result.reward))
 	_close_incident()
 	incident_person.hide()
 	incident_props.site.hide()
+	hazard_props.site.hide()
 	incident_marker.hide()
 	_say("Merkez: İhbar sonuçlandı. %+d XP."%result.reward)
+	_check_patrol_return()
 	_save()
 	_refresh_hud()
 
 func _toggle_cabin() -> void:
-	if not inspection.visible:
+	if not inspection.visible or not mission.search_needed():
 		return
 	cabin_open=not cabin_open
 	if cabin_open:
@@ -625,7 +739,7 @@ func _tick_stop(delta: float) -> void:
 		_refresh_hud()
 
 func _toggle_trunk() -> void:
-	if not inspection.visible:
+	if not inspection.visible or not mission.search_needed():
 		return
 	trunk_open = not trunk_open
 	if trunk_open:
@@ -638,7 +752,7 @@ func _toggle_trunk() -> void:
 	_update_case()
 
 func _start_pursuit() -> void:
-	if mission.phase != Mission.Phase.RETURN or pursuit_state != 0 or calls.active:
+	if not _dispatch_available() or pursuit_state != 0 or calls.active:
 		return
 	pursuit_state = 1
 	pursuit_time = 0
@@ -670,18 +784,20 @@ func _tick_pursuit(delta: float) -> void:
 		return
 	pursuit_time += delta
 	traffic.tick_vehicle(pursuit_entry,delta,10.0+sin(pursuit_time*0.6)*1.6)
-	var dist: float = bike.global_position.distance_to(pursuit_car.global_position)
-	if riding and bike.siren_on and dist>=5.0 and dist<=19.0:
+	var offset: Vector3=bike.global_position-pursuit_car.global_position
+	var dist: float = offset.length()
+	var behind: bool=offset.dot(pursuit_car.global_basis.z)>1.0
+	# Game-defined tracking meter: a parked bike or front approach does not earn progress.
+	if riding and bike.siren_on and behind and absf(bike.speed)>1.5 and dist>=5.0 and dist<=20.0:
 		follow_time += delta
 	else:
 		follow_time = maxf(0.0,follow_time-delta*0.3)
-	if follow_time>=5.0:
+	if follow_time>=FOLLOW_REQUIRED:
 		pursuit_state = 2
-		mission.xp += 200
-		mission.shift_score += 200
+		mission.record_result(true,200)
 		_say("Merkez: Takip tamamlandı. Destek ekipleri devraldı. +200 XP.")
 		_end_pursuit()
-	elif pursuit_time>=65.0:
+	elif pursuit_time>=PURSUIT_SECONDS:
 		pursuit_state = 3
 		_say("Merkez: Takip süresi doldu. Vardiya raporu için geri dön.")
 		_end_pursuit()
@@ -690,6 +806,7 @@ func _end_pursuit() -> void:
 	pursuit_car.hide()
 	pursuit_marker.hide()
 	_set_car_collision(pursuit_car,false)
+	_check_patrol_return()
 	_save()
 	_refresh_hud()
 
@@ -724,6 +841,7 @@ func _physics_process(delta: float) -> void:
 		traffic.tick(delta)
 		_tick_stop(delta)
 		_tick_pursuit(delta)
+		_tick_handover(delta)
 	partner.follow(player,bike,riding,delta)
 	cabin.door.rotation.y=move_toward(cabin.door.rotation.y,-1.1 if cabin_open else 0.0,delta*4.5)
 	trunk.lid.rotation.x = move_toward(trunk.lid.rotation.x,-1.1 if trunk_open else 0.0,delta*5.0)
@@ -878,7 +996,7 @@ func _near(p: Vector3, radius: float) -> bool:
 	return Vector2(d.x,d.z).length()<radius
 
 func _interact() -> void:
-	if inspection.visible or incident_panel.visible or menu.visible:
+	if inspection.visible or incident_panel.visible or menu.visible or (handover_state!=0 and not riding):
 		return
 	if riding:
 		if absf(bike.speed)>1.2:
@@ -891,9 +1009,9 @@ func _interact() -> void:
 			player.global_position = bike.global_position+bike.global_basis.x*1.35+Vector3(0,1.0,0)
 			cam_yaw = bike.rotation.y
 			camera_snap = true
-			status = "Yaya devriye."
+			status = "Yaya devriye. İşaretli noktaya yaklaş ve etkileşim tuşunu kullan."
 	elif calls.active and _near(calls.current().position,4.6):
-		_open_incident()
+		_world_incident_interact()
 	elif _near(District.STATION,4.2) and mission.phase in [Mission.Phase.STATION,Mission.Phase.DONE,Mission.Phase.RETURN]:
 		if mission.phase == Mission.Phase.RETURN:
 			if pursuit_state == 1 or calls.active:
@@ -901,7 +1019,7 @@ func _interact() -> void:
 				_refresh_hud()
 				return
 			mission.finish()
-			status = "Vardiya tamamlandı! Rapor: %d puan. +100 XP" % mission.shift_score
+			status = "Vardiya raporu: %d doğru / %d hata · %d puan · +100 XP" % [mission.shift_correct,mission.shift_mistakes,mission.shift_score]
 			_save()
 		else:
 			mission.start()
@@ -909,8 +1027,8 @@ func _interact() -> void:
 			pursuit_state = 0
 			_save()
 			_reset_stop()
-			_say("Merkez: Kuzey yolundaki kontrol noktasına git.")
-	elif _near(District.CHECKPOINT,6.8) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT]:
+			_say("Merkez: Devriyeye başla. Kontrol noktası veya telsiz ihbarı seç.")
+	elif _near(District.CHECKPOINT,8.0) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT] and not calls.active and pursuit_state!=1 and handover_state==0:
 		if mission.phase == Mission.Phase.TRAVEL:
 			mission.arrive()
 			_save()
@@ -950,57 +1068,131 @@ func _close_inspection() -> void:
 	camera_snap = true
 
 func _query_record() -> void:
+	if not inspection.visible:
+		return
 	mission.checked_id = true
+	_update_case()
+
+func _query_plate() -> void:
+	if not inspection.visible:
+		return
+	mission.checked_plate = true
 	_update_case()
 
 func _query_item() -> void:
 	if not inspection.visible or (selected_zone==0 and not trunk_open) or (selected_zone!=0 and not cabin_open):
 		return
-	zone_mask |= 1<<selected_zone
-	mission.checked_item = zone_mask==7
+	if mission.accept_zone(selected_zone):
+		zone_mask |= 1<<selected_zone
 	_update_case()
 
 func _decision(report: bool) -> void:
+	if not inspection.visible or handover_state!=0:
+		return
 	var result: Dictionary = mission.assess(report)
 	status = result.message
 	if result.ok:
-		_save()
 		_close_inspection()
-		if mission.phase == Mission.Phase.RETURN:
-			status += " Merkeze dön veya takip ihbarını kabul et."
-			car.hide()
-			_set_car_collision(car,false)
+		# Resolve game records exactly once. The scene then shows the handover/departure.
+		handover_state=2 if result.support else 1
+		handover_elapsed=0
+		handover_arrived=false
+		if handover_state==2:
+			support_car.position=car.position+Vector3(0,0,18)
+			support_car.rotation.y=0
+			if traffic.spawn_clear(support_car,support_car.position):
+				support_car.show()
+				_set_car_collision(support_car,true)
+			status += " Destek ekibi geliyor." if support_car.visible else " Merkez işlemi kayda aldı."
 		else:
-			_reset_stop()
-			status += " Sıradaki aracı durdur."
+			status += " Araç ayrılıyor."
+		_save()
 	_refresh_hud()
 
+func _tick_handover(delta: float) -> void:
+	if handover_state==0:
+		return
+	handover_elapsed+=delta
+	if handover_state==2 and support_car.visible:
+		var target: Vector3=car.position+Vector3(0,0,5.2)
+		var next: Vector3=support_car.position.move_toward(target,delta*7.5)
+		if traffic._safe(support_car,next):
+			support_car.position=next
+		support_light.visible=int(handover_elapsed*5)%2==0
+		if support_car.position.distance_to(target)<0.1 and not handover_arrived:
+			handover_arrived=true
+			status="Destek ekibi ulaştı. İşlem devrediliyor."
+			_refresh_hud()
+		if not (handover_arrived and handover_elapsed>3.0) and handover_elapsed<7.5:
+			return
+	elif handover_state==1:
+		var next: Vector3=car.position+Vector3(0,0,-delta*6)
+		if traffic._safe(car,next):
+			car.position=next
+		if handover_elapsed<2.0:
+			return
+	elif handover_elapsed<1.2:
+		return
+	var support_completed:=handover_state==2 and handover_arrived
+	support_car.hide()
+	_set_car_collision(support_car,false)
+	handover_state=0
+	stop_requested=false
+	car_ready=false
+	if mission.phase==Mission.Phase.RETURN:
+		car.hide()
+		_set_car_collision(car,false)
+		status="Kontrol tamamlandı. Merkeze dön veya başka ihbar seç."
+	else:
+		_reset_stop()
+		status=("Destek devraldı. " if support_completed else "")+"Sıradaki aracı durdur veya yeni ihbar seç."
+	_refresh_hud()
+
+func _check_patrol_return() -> void:
+	# Alternative patrol: two completed calls and a completed pursuit, or all calls.
+	if mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT] and not stop_requested:
+		if calls.completed>=Incidents.SHIFT_CALLS or (calls.completed>=2 and pursuit_state==2):
+			mission.phase=Mission.Phase.RETURN
+			car.hide()
+			_set_car_collision(car,false)
+
 func _update_case() -> void:
-	var c: Dictionary = mission.current_case()
+	var c: Dictionary=mission.current_case()
 	var paints := [Color("#536d86"),Color("#8c3b36"),Color("#737c85"),Color("#d3d2cb"),Color("#334b43")]
-	car.get_node("BodyPaint").material_override = district.mat(paints[(mission.case_index+mission.shifts)%paints.size()])
-	case_label.text = "Araç %d/%d  •  %s  •  %s" % [mission.case_index+1,Mission.CASES.size(),c.plate,c.name]
-	records_label.text = c.record if mission.checked_id else "Kayıt henüz sorgulanmadı."
-	item_label.text = c.item if mission.checked_item else "İncelenen bölgeler: %d/3"%(int(bool(zone_mask&1))+int(bool(zone_mask&2))+int(bool(zone_mask&4)))
+	car.get_node("BodyPaint").material_override=district.mat(paints[(mission.case_index+mission.shifts)%paints.size()])
+	case_label.text="Araç %d/%d  •  %s  •  %s"%[mission.case_index+1,Mission.CASES_PER_SHIFT,c.plate,c.name]
+	identity_button.disabled=mission.checked_id
+	plate_button.disabled=mission.checked_plate
+	records_label.text="ŞAHIS: "+(("ARANIYOR" if c.wanted else "Temiz") if mission.checked_id else "Sorgulanmadı")+"\nPLAKA: "+(("ARANIYOR" if c.vehicle_wanted else "Temiz") if mission.checked_plate else "Sorgulanmadı")
+	if mission.has_match():
+		item_label.text="Kayıt eşleşti. Ek arama gerekmiyor."
+	elif mission.search_needed():
+		item_label.text=c.item if mission.checked_item else c.reason
+	elif mission.can_decide():
+		item_label.text="Arama gerekçesi yok. Kontrolü bitirebilirsin."
+	else:
+		item_label.text="Şahıs ve plaka kayıtlarını değerlendir."
+	var search: bool=mission.search_needed() and not mission.checked_item
+	trunk_button.disabled=not search or c.zone!=0
+	cabin_button.disabled=not search or c.zone==0
 	cabin_button.text="Kabini kapat" if cabin_open else "Kabini aç"
 	zone_button.text="Bölge: "+["Bagaj","Torpido","Koltuk"][selected_zone]
-	zone_button.disabled=not cabin_open
-	item_button.text="Eşyayı incele" if not (zone_mask&(1<<selected_zone)) else "İncelendi"
-	trunk_button.text = "Bagajı kapat" if trunk_open else "Bagajı aç"
-	item_button.disabled = not (trunk_open or cabin_open) or bool(zone_mask&(1<<selected_zone))
-	trunk.cargo.material_override = district.mat(Color("#92775e") if not c.evidence else Color("#717e88"))
-	var shapes := [Vector3(0.64,0.28,0.62),Vector3(0.76,0.35,0.48),Vector3(0.42,0.32,0.42),Vector3(0.72,0.18,0.32),Vector3(0.61,0.23,0.42)]
-	trunk.cargo.scale = shapes[(mission.case_index+mission.shifts)%shapes.size()]
-	cargo_label.text = "İNCELENDİ" if mission.checked_item else "EŞYAYI İNCELE"
-	report_button.disabled = not (mission.checked_id and mission.checked_item)
-	release_button.disabled = report_button.disabled
+	zone_button.disabled=not cabin_open or not search
+	item_button.text="Eşyayı incele" if not mission.checked_item else "İncelendi"
+	trunk_button.text="Bagajı kapat" if trunk_open else "Bagajı aç"
+	item_button.disabled=not search or c.zone!=selected_zone or not (trunk_open or cabin_open)
+	trunk.cargo.material_override=district.mat(Color("#92775e") if not c.evidence else Color("#717e88"))
+	cargo_label.text="İNCELENDİ" if mission.checked_item else "EŞYAYI İNCELE"
+	report_button.disabled=not mission.can_decide()
+	release_button.disabled=report_button.disabled
 
 func _refresh_hud() -> void:
-	var tasks := ["VARDİYA AL","KONTROL NOKTASINA GİT","ARAÇLARI DEĞERLENDİR","MERKEZE DÖN","VARDİYA TAMAMLANDI"]
+	var tasks := ["VARDİYA AL","DEVRİYE / GÖREV SEÇ","ARAÇLARI DEĞERLENDİR","MERKEZE DÖN","VARDİYA TAMAMLANDI"]
 	mission_label.text = tasks[mission.phase]
 	info_label.text = status
-	pursuit_button.visible = mission.phase == Mission.Phase.RETURN and pursuit_state == 0 and not calls.active
-	incident_button.visible=mission.phase==Mission.Phase.RETURN and pursuit_state!=1 and calls.offer()
+	pursuit_button.visible = _dispatch_available() and pursuit_state == 0 and not calls.active
+	incident_button.visible=_dispatch_available() and pursuit_state!=1 and calls.offer()
+	incident_button.text="İHBAR %d/%d"%[calls.completed+1,Incidents.SHIFT_CALLS]
 	if calls.active:
 		mission_label.text=calls.current().title.to_upper()
 		incident_marker.text="İHBAR"
@@ -1016,15 +1208,17 @@ func _update_telemetry() -> void:
 		last_marker_distance = distance
 	fps_label.text = "%d FPS  |  XP %d" % [Engine.get_frames_per_second(),mission.xp]
 	var level := 1+int(mission.xp/500)
-	career_label.text="SEVİYE %d  |  %d/500 XP"%[level,mission.xp%500]
+	career_label.text="SV %d · %d/500 XP\nSeri: %d"%[level,mission.xp%500,mission.streak]
 	speed_label.text = "%03d km/sa" % int(absf(bike.speed)*3.6) if riding else "YAYA"
-	if riding:
+	if handover_state!=0 and not riding:
+		action_button.text="DEVİR BEKLENİYOR"
+	elif riding:
 		action_button.text = "MOTORDAN İN"
 	elif calls.active and _near(calls.current().position,4.6):
-		action_button.text="İHBARI İNCELE"
+		action_button.text=("İŞARET KOY" if calls.current().type=="hazard" else "DELİLİ KAYDET") if calls.current().type in ["operation","hazard"] and calls.checked_id and not calls.checked_item else "İHBARI İNCELE"
 	elif _near(District.STATION,4.2) and mission.phase in [Mission.Phase.STATION,Mission.Phase.DONE,Mission.Phase.RETURN]:
 		action_button.text = "VARDİYA RAPORU" if mission.phase == Mission.Phase.RETURN else "VARDİYA AL"
-	elif _near(District.CHECKPOINT,6.8) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT]:
+	elif _near(District.CHECKPOINT,8.0) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT] and not calls.active and pursuit_state!=1 and handover_state==0:
 		action_button.text = "ARACI DURDUR" if not stop_requested else ("ARAÇ KONTROLÜ" if car_ready else "ARAÇ BEKLENİYOR")
 	elif _near(bike.global_position,2.5):
 		action_button.text = "MOTORA BİN"
@@ -1033,9 +1227,12 @@ func _update_telemetry() -> void:
 	if calls.active:
 		incident_marker.text="İHBAR  %d m"%int(player.position.distance_to(calls.current().position))
 	if pursuit_state == 1:
-		mission_label.text = "TAKİP  %d sn  |  %d%%" % [int(65-pursuit_time),int(follow_time*20)]
+		mission_label.text = "TAKİP  %d sn  |  %d%%" % [maxi(0,int(PURSUIT_SECONDS-pursuit_time)),int(clampf(follow_time/FOLLOW_REQUIRED,0,1)*100)]
 		marker.position = pursuit_car.position+Vector3(0,3.5,0)
 		marker.text = "ARANAN ARAÇ  %d m" % int(player.position.distance_to(pursuit_car.position))
+	var target: Vector3=incident_marker.position if calls.active else marker.position
+	minimap.visible=not menu.visible and not inspection.visible and not incident_panel.visible
+	minimap.refresh(player.global_position,-(bike.global_basis.z if riding else player_visual.global_basis.z),target,true,traffic.cars)
 
 func _save() -> void:
 	if test_mode:
@@ -1053,11 +1250,16 @@ func _load() -> void:
 				mission.xp = maxi(0,int(data.get("xp",0)))
 				mission.shifts = maxi(0,int(data.get("shifts",0)))
 				mission.phase = clampi(int(data.get("phase",0)),0,Mission.Phase.DONE)
-				mission.case_index = clampi(int(data.get("case_index",0)),0,Mission.CASES.size())
+				mission.case_index = clampi(int(data.get("case_index",0)),0,Mission.CASES_PER_SHIFT)
 				mission.shift_score = int(data.get("shift_score",0))
+				mission.correct_count=maxi(0,int(data.get("correct_count",0)))
+				mission.mistake_count=maxi(0,int(data.get("mistake_count",0)))
+				mission.streak=maxi(0,int(data.get("streak",0)))
+				mission.shift_correct=maxi(0,int(data.get("shift_correct",0)))
+				mission.shift_mistakes=maxi(0,int(data.get("shift_mistakes",0)))
 				pursuit_state = clampi(int(data.get("pursuit_state",0)),0,3)
 				calls.restore(data.get("incidents",{}))
 				if pursuit_state == 1:
 					pursuit_state = 0
-				if mission.phase == Mission.Phase.INSPECT and mission.case_index >= Mission.CASES.size():
+				if mission.phase == Mission.Phase.INSPECT and mission.case_index >= Mission.CASES_PER_SHIFT:
 					mission.phase = Mission.Phase.RETURN

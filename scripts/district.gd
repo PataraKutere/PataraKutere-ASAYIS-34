@@ -148,6 +148,13 @@ func build() -> void:
 				for edge in [-1,1]:
 					piece(self,Vector3(ix+n*1.6,0.142,iz+edge*8.4),Vector3(0.75,0.018,2.0),Color("#e5e2d8"))
 					piece(self,Vector3(ix+edge*8.4,0.142,iz+n*1.6),Vector3(2.0,0.018,0.75),Color("#e5e2d8"))
+	# Street-level bus shelters and a small parcel kiosk; shared, batched geometry.
+	for p in [Vector3(11.5,0,-34),Vector3(-11.5,0,51),Vector3(91,0,-29),Vector3(-91,0,31)]:
+		for z in [-1.5,1.5]:
+			piece(self,p+Vector3(0,1.30,z),Vector3(0.12,2.6,0.12),Color("#50626a"),"cylinder")
+		piece(self,p+Vector3(0,2.65,0),Vector3(1.8,0.16,3.5),Color("#486774"))
+		piece(self,p+Vector3(0.65,1.5,0),Vector3(0.08,1.65,3.0),Color("#67818e"))
+		piece(self,p+Vector3(0.32,0.52,0),Vector3(0.65,0.13,2.5),Color("#857566"))
 	# Station building with service bay and an accessible forecourt.
 	solid(Vector3(-21,3.4,15),Vector3(16,6.8,12),Color("#637581"))
 	piece(self,Vector3(-21,6.98,15),Vector3(16.4,0.36,12.4),Color("#323f46"))
@@ -336,3 +343,41 @@ func _make_shell() -> ArrayMesh:
 	st.generate_normals()
 	# Shared chamfered body geometry with generated normals.
 	return st.commit()
+
+func make_hazard_props(parent: Node3D) -> Dictionary:
+	var site:=Node3D.new()
+	parent.add_child(site)
+	var targets: Array[Node3D]=[]
+	var cones: Array[Node3D]=[]
+	for side in [-1.0,1.0]:
+		var target:=Node3D.new()
+		site.add_child(target)
+		target.position=Vector3(side*1.5,0,0)
+		piece(target,Vector3(0,0.04,0),Vector3(0.85,0.08,0.85),Color("#f0c570"),"cylinder")
+		var label:=Label3D.new()
+		label.text="İŞARETLE"
+		label.position=Vector3(0,0.65,0)
+		label.font_size=35
+		label.pixel_size=0.012
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		target.add_child(label)
+		targets.append(target)
+		var cone:=Node3D.new()
+		site.add_child(cone)
+		cone.position=target.position
+		piece(cone,Vector3(0,0.07,0),Vector3(0.58,0.14,0.58),Color("#262a2d"))
+		var body:=MeshInstance3D.new()
+		var mesh:=CylinderMesh.new()
+		mesh.top_radius=0.045
+		mesh.bottom_radius=0.24
+		mesh.height=0.62
+		mesh.radial_segments=12
+		body.mesh=mesh
+		body.material_override=mat(Color("#e67c31"))
+		cone.add_child(body)
+		body.position.y=0.38
+		piece(cone,Vector3(0,0.46,0),Vector3(0.24,0.10,0.24),Color("#efede4"),"cylinder")
+		cone.hide()
+		cones.append(cone)
+	site.hide()
+	return {"site":site,"targets":targets,"cones":cones}

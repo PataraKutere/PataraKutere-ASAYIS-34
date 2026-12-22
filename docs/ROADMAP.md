@@ -51,3 +51,10 @@ No misleading official police branding. No real personal data. No evidence-free 
 - Phases 9–12: twenty scenario records over seven shifts, two existing playable interaction templates; rounded pursuit routes and guarded spawning.
 - Phase 14: procedural grain textures, sky, architecture and chamfered vehicle geometry; no claim of photorealism.
 - Phase 15: regression tests for sign, grips, dispatch, route seam, vehicle obstruction and scenario rotation. Android debug APK. Real-device FPS and animation/audio QA remain pending.
+
+## 0.6.0
+- Phases 6–9: branch-based checkpoint flow, independent plate and person checks, justified zone only; brief support arrival/departure.
+- Phases 10–12: selectable dispatch/pursuit before checkpoint; alternative shift path, four playable task templates across twenty fictional incidents, world-proximity evidence and roadside interaction.
+- Phase 13: streak and persistent correct/error counts with end-of-shift summary.
+- Phases 4,14: live minimal map and street shelters; stylized geometry still in use.
+- Phase 15: automated regression checks for wanted release/report, justified search, handover, alternative route, item matching, proximity and physical warning placement. Phone QA and production signing remain open.

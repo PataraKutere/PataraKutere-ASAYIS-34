@@ -32,6 +32,8 @@ func _ready() -> void:
 func dispatch_text(message: String) -> String:
 	if not message.begins_with("Merkez:"):
 		return ""
+	if message.contains("Devriyeye başla"):
+		return "Devriye, göreve başla."
 	if message.contains("kuzey") or message.contains("Kuzey"):
 		return "Devriye, kontrol noktasına geç."
 	if message.contains("Sıradaki") or message.contains("Araç durdu"):

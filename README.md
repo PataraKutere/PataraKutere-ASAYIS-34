@@ -1,4 +1,4 @@
-# ASAYİŞ 34 — 0.5.0
+# ASAYİŞ 34 — 0.6.0
 Android-first, offline original 3D motorcycle policing game. Fictional characters, city and registry. Not affiliated with a public institution.
 
 ## First playable shift
@@ -44,3 +44,11 @@ Current assets are original procedural geometry with shared materials and batche
 - 20 fictional dispatch scenarios rotate in sets of three per shift. Two interaction templates (person/property and evidence operation), distinct records/places/outcomes.
 - Dispatch speech only for short essential messages; repeats suppressed, softer fallback tone, installed Turkish OS voice when available, independent audio controls. No remote backend.
 - Android ARM64 only. Real phone FPS, visual inspection and native TTS quality remain unverified by automated tests.
+
+## 0.6.0 – patrol gameplay vertical slice
+- Start a patrol and choose checkpoint, dispatch or wanted-vehicle pursuit immediately. Complete three dispatches (or two plus pursuit) to finish without checkpoint; three checkpoint cars are another path.
+- Twelve fictional checkpoint cases rotate three per shift. Person and plate checks separate, confirmed wanted records allow immediate reporting, clean records require no search; only an explicit game clue unlocks the applicable zone. Correct and incorrect decisions update shift score, streak, career counters.
+- Visible departure and support handoff sequence with an original support car when its spawn area is clear; no real-world legal procedure is represented.
+- Four incident interaction types across twenty scenarios: person records, item matching, proximity evidence pickups and roadside warning props. Wrong delivery choices reduce reward. Evidence and warning markers require physical proximity, not repeated remote clicks.
+- Live map with roads, moving traffic, player direction and task marker; new street shelters. Pursuit progress needs movement and following position, eight seconds of progress over a 90-second game timer.
+- Android-only offline game, with no paid services. Graphics remain stylized; no phone performance or subjective enjoyment measurement.

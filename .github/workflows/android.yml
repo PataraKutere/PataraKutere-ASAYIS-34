@@ -68,12 +68,12 @@ jobs:
       - name: Export Android APK and verify signature
         run: |
           mkdir -p build
-          godot --headless --verbose --path . --export-debug "Android" build/ASAYIS-34-0.5.0.apk 2>&1 | tee /tmp/godot-export.log
-          test -s build/ASAYIS-34-0.5.0.apk
-          "$ASAYIS_ANDROID_SDK/build-tools/35.0.0/apksigner" verify --verbose build/ASAYIS-34-0.5.0.apk
-          sha256sum build/ASAYIS-34-0.5.0.apk
+          godot --headless --verbose --path . --export-debug "Android" build/ASAYIS-34-0.6.0.apk 2>&1 | tee /tmp/godot-export.log
+          test -s build/ASAYIS-34-0.6.0.apk
+          "$ASAYIS_ANDROID_SDK/build-tools/35.0.0/apksigner" verify --verbose build/ASAYIS-34-0.6.0.apk
+          sha256sum build/ASAYIS-34-0.6.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ASAYIS-34-0.5.0-android
-          path: build/ASAYIS-34-0.5.0.apk
+          name: ASAYIS-34-0.6.0-android
+          path: build/ASAYIS-34-0.6.0.apk
           if-no-files-found: error
