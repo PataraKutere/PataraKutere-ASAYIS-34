@@ -188,8 +188,12 @@ func _test() -> void:
 	var other_car: Node3D=game.traffic.cars[1].node
 	var old_pos: Vector3=sample_car.position
 	sample_car.position=Vector3(120,0,120)
+	sample_car.rotation.y=0
 	other_car.position=Vector3(120,0,124.7)
+	other_car.rotation.y=0
 	check(not game.traffic._safe(sample_car,Vector3(120,0,121)),"vehicle proposal cannot overlap traffic")
+	other_car.position=Vector3(122.35,0,120)
+	check(game.traffic._safe(sample_car,Vector3(120,0,120.1)),"adjacent checkpoint lane does not block through traffic")
 	sample_car.position=old_pos
 	var route=game.traffic.routes[0]
 	var isolated=Node3D.new()

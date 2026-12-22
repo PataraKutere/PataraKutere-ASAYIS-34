@@ -166,8 +166,8 @@ func _build_world() -> void:
 	camera.fov = 72.0
 	camera.current = true
 	add_child(camera)
-	car = district.make_car(District.CHECKPOINT+Vector3(3.2,0,-18),Color("#536d86"))
-	car.rotation.y = PI
+	car = district.make_car(District.CHECKPOINT+Vector3(5.55,0,18),Color("#536d86"))
+	car.rotation.y = 0.0
 	trunk = district.add_trunk(car)
 	cabin = district.add_cabin(car)
 	partner = Partner.new()
@@ -608,14 +608,14 @@ func _reset_stop() -> void:
 	trunk.lid.rotation.x = 0.0
 	trunk.cargo.hide()
 	cargo_label.hide()
-	car.position = District.CHECKPOINT+Vector3(3.2,0,-18)
+	car.position = District.CHECKPOINT+Vector3(5.55,0,18)
 	car.show()
 	_set_car_collision(car,true)
 
 func _tick_stop(delta: float) -> void:
 	if not stop_requested or car_ready:
 		return
-	var goal := District.CHECKPOINT+Vector3(3.2,0,0)
+	var goal := District.CHECKPOINT+Vector3(5.55,0,0)
 	var next: Vector3 = car.position.move_toward(goal,delta*6.0)
 	if traffic._safe(car,next):
 		car.position = next

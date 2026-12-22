@@ -88,17 +88,18 @@ func _gap(other: Node3D, position: Vector3, direction: Vector3, minimum: float) 
 	if ahead< -0.4 or ahead>15.0:
 		return 14.0
 	var across := (offset-direction*ahead).length()
-	if across<2.65:
+	if across<(2.05 if minimum>4.0 else 1.55):
 		return maxf(0.0,ahead-minimum)
 	return 14.0
 
-func _safe(actor: Node3D, position: Vector3) -> bool:
+func _safe(actor: Node3D, position: Vector3, proposed_basis: Basis = Basis.IDENTITY, use_proposed: bool = false) -> bool:
+	var heading := proposed_basis if use_proposed else actor.global_basis
 	for other in cars:
 		var n: Node3D = other.node
-		if n!=actor and not _separated(actor,n,position,4.55):
+		if n!=actor and not _vehicle_clear(actor,n,position,heading):
 			return false
 	for n in blockers:
-		if n!=actor and n.visible and not _separated(actor,n,position,4.55):
+		if n!=actor and n.visible and not _vehicle_clear(actor,n,position,heading):
 			return false
 	for n in [player,bike]:
 		if not _separated(actor,n,position,3.0):
@@ -130,7 +131,7 @@ func tick_vehicle(entry: Dictionary, delta: float, cruise: float) -> void:
 		entry.speed=move_toward(float(entry.speed),desired,(3.0 if desired>entry.speed else 9.0)*dt)
 		var step := minf(float(entry.speed)*dt,gap)
 		var new_pose: Transform3D = route.pose(current+step)
-		if step>0.0001 and _safe(actor,new_pose.origin):
+		if step>0.0001 and _safe(actor,new_pose.origin,new_pose.basis,true):
 			entry.progress=fposmod(current+step,route.length)
 			actor.transform=new_pose
 		elif step>0.0001:
@@ -144,3 +145,21 @@ func spawn_clear(actor: Node3D,p: Vector3) -> bool:
 		if n!=actor and n.visible and n.position.distance_to(p)<4.7:
 			return false
 	return player.position.distance_to(p)>3.5 and bike.position.distance_to(p)>3.5
+
+# Oriented footprints prevent false blocks in the adjacent checkpoint bay.
+# Use SAT for vehicle separation, with a small margin around the collision body.
+func _vehicle_clear(actor: Node3D, other: Node3D, position: Vector3, heading: Basis) -> bool:
+	var offset := Vector2(other.global_position.x-position.x,other.global_position.z-position.z)
+	if offset.length_squared()>24.0:
+		return true
+	var ax := Vector2(heading.x.x,heading.x.z).normalized()
+	var az := Vector2(heading.z.x,heading.z.z).normalized()
+	var bx := Vector2(other.global_basis.x.x,other.global_basis.x.z).normalized()
+	var bz := Vector2(other.global_basis.z.x,other.global_basis.z.z).normalized()
+	for axis in [ax,az,bx,bz]:
+		var r: float = 1.00*(absf(axis.dot(ax))+absf(axis.dot(bx)))+2.15*(absf(axis.dot(az))+absf(axis.dot(bz)))
+		if absf(offset.dot(axis))>=r:
+			return true
+	# Do not move through an overlap; only permit escape from an existing overlap.
+	var old := Vector2(other.global_position.x-actor.global_position.x,other.global_position.z-actor.global_position.z)
+	return old.length()<offset.length() and old.length()<1.8
