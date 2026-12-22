@@ -1,9 +1,27 @@
 extends RefCounted
 ## Abstract fictional incidents; no real police procedures are simulated.
+const SHIFT_CALLS := 3
 const CALLS := [
 	{"title":"Şahıs kontrolü","type":"person","record":"Oyun kaydı: aranan kişi","item":"Normal kişisel eşya","report":true,"position":Vector3(-8.7,0,-25)},
 	{"title":"Kayıp eşya ihbarı","type":"person","record":"Kayıt temiz","item":"Sahibi doğrulanmış çanta","report":false,"position":Vector3(8.7,0,22)},
-	{"title":"Depo operasyonu","type":"operation","record":"Kurgusal denetim görevi","item":"Üç delil etiketi doğrulandı","report":true,"position":Vector3(12,0,45)}
+	{"title":"Depo operasyonu","type":"operation","record":"Kurgusal denetim görevi","item":"Üç delil etiketi doğrulandı","report":true,"position":Vector3(11,0,45)},
+	{"title":"Pazar yeri ihbarı","type":"person","record":"Kayıt temiz","item":"Sahibi doğrulanmış cüzdan","report":false,"position":Vector3(-8.7,0,52)},
+	{"title":"Otobüs durağı kontrolü","type":"person","record":"Oyun kaydı: aranan kişi","item":"Normal kişisel eşya","report":true,"position":Vector3(8.7,0,-52)},
+	{"title":"Servis alanı denetimi","type":"operation","record":"Kapalı oyun dosyası","item":"Üç eksik etiket doğrulandı","report":true,"position":Vector3(90,0,52)},
+	{"title":"Parkta bulunan çanta","type":"person","record":"Sahibi doğrulandı","item":"Spor malzemesi","report":false,"position":Vector3(-89,0,26)},
+	{"title":"Apartman ihbarı","type":"person","record":"Kayıt temiz","item":"Komşuya ait anahtar","report":false,"position":Vector3(89,0,-26)},
+	{"title":"Kayıp evrak","type":"person","record":"Kayıt temiz","item":"Sahibi doğrulanmış evrak","report":false,"position":Vector3(-8.7,0,104)},
+	{"title":"İş merkezi kontrolü","type":"person","record":"Oyun kaydı: aranan kişi","item":"Kimlik kaydı eşleşti","report":true,"position":Vector3(8.7,0,-104)},
+	{"title":"Atölye incelemesi","type":"operation","record":"Kurgusal denetim dosyası","item":"Üç rapor etiketi doğrulandı","report":true,"position":Vector3(-90,0,-45)},
+	{"title":"Park alanı ihbarı","type":"person","record":"Kayıt temiz","item":"Normal araç anahtarı","report":false,"position":Vector3(89,0,106)},
+	{"title":"Sahil yolu ihbarı","type":"person","record":"Oyun kaydı: aranan kişi","item":"Normal kişisel eşya","report":true,"position":Vector3(-89,0,-108)},
+	{"title":"Arşiv odası incelemesi","type":"operation","record":"Kurgusal kayıt uyuşmazlığı","item":"Üç belge etiketi doğrulandı","report":true,"position":Vector3(11,0,115)},
+	{"title":"Spor alanı bildirimi","type":"person","record":"Kayıt temiz","item":"Spor çantası","report":false,"position":Vector3(-8.7,0,-134)},
+	{"title":"Kapalı dükkân denetimi","type":"operation","record":"Kurgusal eşya dosyası","item":"Üç delil etiketi doğrulandı","report":true,"position":Vector3(-11,0,115)},
+	{"title":"Mahalle kontrolü","type":"person","record":"Oyun kaydı: aranan kişi","item":"Normal kişisel eşya","report":true,"position":Vector3(88,0,135)},
+	{"title":"Kayıp telefon","type":"person","record":"Sahibi doğrulandı","item":"Teslim edilecek telefon","report":false,"position":Vector3(-88,0,135)},
+	{"title":"Terminal teslimatı","type":"operation","record":"Kurgusal teslimat dosyası","item":"Üç kayıt etiketi doğrulandı","report":true,"position":Vector3(11,0,-115)},
+	{"title":"Gece devriyesi ihbarı","type":"person","record":"Kayıt temiz","item":"Normal kişisel eşya","report":false,"position":Vector3(-88,0,-135)}
 ]
 var cursor := 0
 var completed := 0
@@ -26,10 +44,10 @@ func _clear_checks() -> void:
 	collected = 0
 
 func current() -> Dictionary:
-	return CALLS[(cursor+shift_seed)%CALLS.size()]
+	return CALLS[(cursor+shift_seed*SHIFT_CALLS)%CALLS.size()]
 
 func offer() -> bool:
-	return not active and cursor<CALLS.size()
+	return not active and cursor<SHIFT_CALLS
 
 func accept() -> bool:
 	if not offer():
@@ -63,7 +81,7 @@ func snapshot() -> Dictionary:
 	return {"cursor":cursor,"completed":completed,"shift_seed":shift_seed}
 
 func restore(data: Dictionary) -> void:
-	cursor = clampi(int(data.get("cursor",0)),0,CALLS.size())
+	cursor = clampi(int(data.get("cursor",0)),0,SHIFT_CALLS)
 	completed = clampi(int(data.get("completed",0)),0,cursor)
 	shift_seed = maxi(0,int(data.get("shift_seed",0)))
 	active = false

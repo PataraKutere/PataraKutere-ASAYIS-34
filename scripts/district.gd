@@ -4,8 +4,11 @@ var materials: Dictionary = {}
 var box_mesh := BoxMesh.new()
 var sphere_mesh := SphereMesh.new()
 var cylinder_mesh := CylinderMesh.new()
+var car_shell: ArrayMesh
+var surface_texture: ImageTexture
 const STATION := Vector3(-12, 0, 8)
 const CHECKPOINT := Vector3(0, 0, -42)
+const WORLD_HALF := 164.0
 
 func _ready() -> void:
 	box_mesh.size = Vector3.ONE
@@ -13,6 +16,17 @@ func _ready() -> void:
 	sphere_mesh.rings = 6
 	cylinder_mesh.radial_segments = 12
 	cylinder_mesh.rings = 1
+	cylinder_mesh.height = 1.0
+	car_shell = _make_shell()
+	var rng := RandomNumberGenerator.new()
+	rng.seed=34
+	var img := Image.create(64,64,false,Image.FORMAT_RGB8)
+	for y in range(64):
+		for x in range(64):
+			var v := rng.randf_range(0.70,0.99)
+			img.set_pixel(x,y,Color(v,v,v))
+	img.generate_mipmaps()
+	surface_texture=ImageTexture.create_from_image(img)
 
 func mat(color: Color) -> StandardMaterial3D:
 	var key := color.to_html()
@@ -20,6 +34,15 @@ func mat(color: Color) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = color
 		m.roughness = 0.83
+		if color in [Color("#42474b"),Color("#a9a293"),Color("#bdada0"),Color("#b9b7ad")]:
+			m.albedo_texture=surface_texture
+			m.uv1_triplanar=true
+			m.uv1_world_triplanar=true
+			m.uv1_scale=Vector3(0.5,0.5,0.5)
+			m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		elif color in [Color("#3d5867"),Color("#466576"),Color("#526d7a"),Color("#405863")]:
+			m.roughness=0.28
+			m.metallic=0.18
 		materials[key] = m
 	return materials[key]
 
@@ -54,6 +77,7 @@ func sign_at(p: Vector3, value: String, color := Color.WHITE) -> void:
 	add_child(sign)
 	sign.position = p
 	sign.rotation.y = PI
+	sign.name = "StationSign"
 
 func build() -> void:
 	var sunlight := DirectionalLight3D.new()
@@ -64,28 +88,35 @@ func build() -> void:
 	add_child(sunlight)
 	var env := WorldEnvironment.new()
 	var resource := Environment.new()
-	resource.background_mode = Environment.BG_COLOR
+	var sky := Sky.new()
+	var smat := ProceduralSkyMaterial.new()
+	smat.sky_top_color=Color("#548bb3")
+	smat.sky_horizon_color=Color("#c4d9e5")
+	smat.ground_horizon_color=Color("#acbaba")
+	sky.sky_material=smat
+	resource.sky=sky
+	resource.background_mode = Environment.BG_SKY
 	resource.background_color = Color("#a1c6dd")
 	resource.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	resource.ambient_light_color = Color("#cad6e2")
-	resource.ambient_light_energy = 0.7
+	resource.ambient_light_energy = 0.56
 	env.environment = resource
 	add_child(env)
-	solid(Vector3(0,-0.3,0), Vector3(164,0.6,164), Color("#839078"))
+	solid(Vector3(0,-0.3,0), Vector3(328,0.6,328), Color("#839078"))
 	for side in [-1,1]:
-		piece(self, Vector3(side*8,0.055,0), Vector3(2.1,0.11,155), Color("#b9b7ad"))
-		piece(self, Vector3(0,0.055,side*8), Vector3(155,0.11,2.1), Color("#b9b7ad"))
-	piece(self, Vector3(0,0.008,0), Vector3(13.8,0.016,156), Color("#42474b"))
-	piece(self, Vector3(0,0.012,0), Vector3(156,0.016,13.8), Color("#42474b"))
-	for i in range(-12,13):
-		if abs(i) > 1:
+		piece(self, Vector3(side*8,0.055,0), Vector3(2.1,0.11,326), Color("#b9b7ad"))
+		piece(self, Vector3(0,0.055,side*8), Vector3(326,0.11,2.1), Color("#b9b7ad"))
+	piece(self, Vector3(0,0.008,0), Vector3(13.8,0.016,326), Color("#42474b"))
+	piece(self, Vector3(0,0.012,0), Vector3(326,0.016,13.8), Color("#42474b"))
+	for i in range(-26,27):
+		if abs(i) > 1 and abs(abs(i)*6-80)>10:
 			piece(self, Vector3(0,0.025,i*6), Vector3(0.14,0.018,2.8), Color("#eadfc7"))
 			piece(self, Vector3(i*6,0.025,0), Vector3(2.8,0.018,0.14), Color("#eadfc7"))
-	for ix in range(-3,4):
-		for iz in range(-3,4):
-			if ix == 0 or iz == 0 or (ix == -1 and iz == 1):
+	for ix in range(-7,8):
+		for iz in range(-7,8):
+			if ix in [-4,0,4] or iz in [-4,0,4] or (ix == -1 and iz == 1):
 				continue
-			var height := 6.0 + float((abs(ix*3+iz*7)%4)*2)
+			var height := 5.5 + float((abs(ix*3+iz*7)%6)*2)
 			var center := Vector3(ix*20.0,height/2.0,iz*20.0)
 			var shade := Color("#a9a293") if (ix+iz)%2==0 else Color("#bdada0")
 			solid(center,Vector3(11,height,11),shade)
@@ -93,8 +124,30 @@ func build() -> void:
 			# Road-facing facade: window bands, balcony rail and shop fronts.
 			var face := -signf(float(ix))
 			for floor_index in range(int(height/2.0)):
-				piece(self,Vector3(center.x+face*5.52,1.4+floor_index*2.0,center.z),Vector3(0.07,0.9,8.4),Color("#3d5867"))
+				for w in [-3.1,0.0,3.1]:
+					piece(self,Vector3(center.x+face*5.53,1.4+floor_index*2.0,center.z+w),Vector3(0.10,1.08,1.68),Color("#3d5867"))
+					piece(self,Vector3(center.x+face*5.61,1.4+floor_index*2.0,center.z+w),Vector3(0.07,1.08,0.09),Color("#b9c1c3"))
+					piece(self,Vector3(center.x+w,1.4+floor_index*2.0,center.z-5.53),Vector3(1.68,1.08,0.10),Color("#466576"))
 				piece(self,Vector3(center.x+face*5.57,0.9+floor_index*2.0,center.z),Vector3(0.35,0.12,9.1),Color("#d1cbc0"))
+	# Two connected district loops, 9 intersections and continuous sidewalks.
+	for lane in [-80.0,80.0]:
+		piece(self,Vector3(lane,0.018,0),Vector3(13.8,0.018,326),Color("#42474b"))
+		piece(self,Vector3(0,0.019,lane),Vector3(326,0.018,13.8),Color("#42474b"))
+		for side in [-1,1]:
+			piece(self,Vector3(lane+side*8,0.052,0),Vector3(2.0,0.10,326),Color("#b9b7ad"))
+			piece(self,Vector3(0,0.052,lane+side*8),Vector3(326,0.10,2.0),Color("#b9b7ad"))
+		for i in range(-26,27):
+			if abs(i)>1 and abs(abs(i)*6-80)>10:
+				piece(self,Vector3(lane,0.040,i*6),Vector3(0.13,0.016,2.8),Color("#eadfc7"))
+				piece(self,Vector3(i*6,0.041,lane),Vector3(2.8,0.016,0.13),Color("#eadfc7"))
+	for ix in [-80,0,80]:
+		for iz in [-80,0,80]:
+			# Cover sidewalk crossings with asphalt and four pedestrian crossings.
+			piece(self,Vector3(ix,0.065,iz),Vector3(19.5,0.13,19.5),Color("#42474b"))
+			for n in range(-3,4):
+				for edge in [-1,1]:
+					piece(self,Vector3(ix+n*1.6,0.142,iz+edge*8.4),Vector3(0.75,0.018,2.0),Color("#e5e2d8"))
+					piece(self,Vector3(ix+edge*8.4,0.142,iz+n*1.6),Vector3(2.0,0.018,0.75),Color("#e5e2d8"))
 	# Station building with service bay and an accessible forecourt.
 	solid(Vector3(-21,3.4,15),Vector3(16,6.8,12),Color("#637581"))
 	piece(self,Vector3(-21,6.98,15),Vector3(16.4,0.36,12.4),Color("#323f46"))
@@ -115,9 +168,16 @@ func build() -> void:
 			piece(self,Vector3(-5.4+k*1.8,0.027,side*10.5),Vector3(0.9,0.02,2.2),Color("#d9d9d0"))
 		for z in [-49,-18,18,49]:
 			piece(self,Vector3(side*8.5,0.4,z),Vector3(0.55,0.8,0.65),Color("#536d66"))
+	for avenue in [-80.0,80.0]:
+		for z in [-140,-110,-47,-15,17,47,110,140]:
+			for edge in [-1,1]:
+				piece(self,Vector3(avenue+edge*8.3,2.65,z),Vector3(0.15,5.3,0.15),Color("#717477"),"cylinder")
+				piece(self,Vector3(avenue+edge*7.8,5.25,z),Vector3(0.90,0.18,0.36),Color("#e5ded0"))
+				piece(self,Vector3(avenue+edge*10.0,1.2,z+5),Vector3(0.24,2.4,0.24),Color("#795b47"),"cylinder")
+				piece(self,Vector3(avenue+edge*10.0,3.15,z+5),Vector3(2.6,3.1,2.6),Color("#60805b"),"sphere")
 	for side in [-1,1]:
-		solid(Vector3(side*82,1,0),Vector3(0.4,2,164),Color("#929b91"))
-		solid(Vector3(0,1,side*82),Vector3(164,2,0.4),Color("#929b91"))
+		solid(Vector3(side*164,1,0),Vector3(0.4,2,328),Color("#929b91"))
+		solid(Vector3(0,1,side*164),Vector3(328,2,0.4),Color("#929b91"))
 
 func batch_static_geometry() -> void:
 	# One instanced draw per material/shape group for the fixed district.
@@ -157,13 +217,24 @@ func make_car(pos: Vector3, shade: Color) -> Node3D:
 	var car := Node3D.new()
 	add_child(car)
 	car.position = pos
-	piece(car,Vector3(0,0.62,0),Vector3(1.85,0.72,4.15),shade).name = "BodyPaint"
-	piece(car,Vector3(0,1.17,-0.25),Vector3(1.65,0.58,2.15),Color("#33444e"))
+	var shell := piece(car,Vector3(0,0.62,0),Vector3(1.85,0.72,4.15),shade)
+	shell.mesh=car_shell
+	shell.name="BodyPaint"
+	piece(car,Vector3(0,1.16,-0.18),Vector3(1.58,0.57,1.82),Color("#33444e"))
+	var wind := piece(car,Vector3(0,1.19,-1.13),Vector3(1.56,0.68,0.10),Color("#526d7a"))
+	wind.rotation.x=-0.55
+	var rear := piece(car,Vector3(0,1.19,0.84),Vector3(1.56,0.68,0.10),Color("#405863"))
+	rear.rotation.x=0.55
+	for side in [-1,1]:
+		piece(car,Vector3(side*0.8,1.18,-0.11),Vector3(0.09,0.57,0.09),shade)
+		piece(car,Vector3(side*0.94,0.88,0.15),Vector3(0.035,0.07,0.22),Color("#b9bfc1"))
 	piece(car,Vector3(0,1.48,-0.25),Vector3(1.7,0.10,2.1),shade)
 	for z in [-1.35,1.35]:
 		for x in [-0.91,0.91]:
 			var wheel := piece(car,Vector3(x,0.36,z),Vector3(0.72,0.27,0.72),Color("#202326"),"cylinder")
 			wheel.rotation.z = PI/2
+			var hub := piece(car,Vector3(x*1.16,0.36,z),Vector3(0.43,0.06,0.43),Color("#9da7ac"),"cylinder")
+			hub.rotation.z=PI/2
 	for x in [-0.66,0.66]:
 		piece(car,Vector3(x,0.72,-2.08),Vector3(0.45,0.18,0.04),Color("#f2e6ca"))
 		piece(car,Vector3(x,0.72,2.08),Vector3(0.45,0.18,0.04),Color("#dd4942"))
@@ -238,3 +309,30 @@ func make_incident_props(parent: Node3D) -> Dictionary:
 		evidence.append(n)
 	site.hide()
 	return {"site":site,"evidence":evidence}
+
+func _make_shell() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ring := [Vector2(-0.38,-0.50),Vector2(0.38,-0.50),Vector2(0.5,-0.39),Vector2(0.5,0.39),Vector2(0.38,0.50),Vector2(-0.38,0.50),Vector2(-0.5,0.39),Vector2(-0.5,-0.39)]
+	var layers := [-0.5,-0.32,0.32,0.5]
+	var scales := [0.87,1.0,1.0,0.86]
+	for layer in range(3):
+		for i in range(8):
+			var j := (i+1)%8
+			var a := Vector3(ring[i].x*scales[layer],layers[layer],ring[i].y*scales[layer])
+			var b := Vector3(ring[j].x*scales[layer],layers[layer],ring[j].y*scales[layer])
+			var c := Vector3(ring[i].x*scales[layer+1],layers[layer+1],ring[i].y*scales[layer+1])
+			var d := Vector3(ring[j].x*scales[layer+1],layers[layer+1],ring[j].y*scales[layer+1])
+			for vertex in [a,c,b,b,c,d]:
+				st.add_vertex(vertex)
+	for layer in [0,3]:
+		for i in range(8):
+			var j := (i+1)%8
+			var a := Vector3(ring[i].x*scales[layer],layers[layer],ring[i].y*scales[layer])
+			var b := Vector3(ring[j].x*scales[layer],layers[layer],ring[j].y*scales[layer])
+			var center := Vector3(0,layers[layer],0)
+			for vertex in ([center,b,a] if layer==0 else [center,a,b]):
+				st.add_vertex(vertex)
+	st.generate_normals()
+	# Shared chamfered body geometry with generated normals.
+	return st.commit()

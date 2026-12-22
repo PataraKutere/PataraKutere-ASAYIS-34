@@ -43,3 +43,11 @@ No misleading official police branding. No real personal data. No evidence-free 
 - Phase 13: visible level and XP progress, saved incident completion.
 - Phase 14: cabin, companion and wheel geometry, synthesized local audio, throttled audio parameters.
 - Phase 15: expanded scene integration suite and Android-only CI; physical-device touch, FPS and sound validation remain open.
+
+## 0.5.0
+- Phases 2–3: front-facing anchored rider hands, passenger pose, seat geometry.
+- Phases 4–5: 4× map area with expanded street grid, ten continuous-route cars and conservative separation.
+- Phase 6: filtered short dispatch, quieter tone, mute stops speech.
+- Phases 9–12: twenty scenario records over seven shifts, two existing playable interaction templates; rounded pursuit routes and guarded spawning.
+- Phase 14: procedural grain textures, sky, architecture and chamfered vehicle geometry; no claim of photorealism.
+- Phase 15: regression tests for sign, grips, dispatch, route seam, vehicle obstruction and scenario rotation. Android debug APK. Real-device FPS and animation/audio QA remain pending.

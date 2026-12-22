@@ -34,8 +34,8 @@ func follow(player: CharacterBody3D,bike: CharacterBody3D,riding: bool,delta: fl
 		global_position = bike.global_position+bike.global_basis.z*0.92+Vector3.UP*1.03
 		visual.rotation.y = bike.rotation.y
 		visual.rotation.z = bike.lean
-		for limb in limbs:
-			limb.rotation.x = -0.65
+		for i in range(limbs.size()):
+			limbs[i].rotation.x = 0.8 if i<2 else 0.65
 		return
 	collision_mask = 1
 	visual.rotation.z = 0

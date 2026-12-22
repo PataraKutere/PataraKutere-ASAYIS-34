@@ -91,7 +91,8 @@ var zone_mask := 0
 var selected_zone := 0
 var cabin_button: Button
 var zone_button: Button
-var pursuit_velocity := 10.0
+var pursuit_entry: Dictionary = {}
+var riding_arms: Array[Node3D] = []
 
 func _ready() -> void:
 	test_mode = OS.get_cmdline_user_args().has("--self-test")
@@ -147,6 +148,13 @@ func _build_world() -> void:
 		arm.position = Vector3(x,0.30,0)
 		district.piece(arm,Vector3(0,-0.24,0),Vector3(0.17,0.52,0.18),uniform)
 		limbs.append(arm)
+		var mounted := Node3D.new()
+		player_visual.add_child(mounted)
+		district.piece(mounted,Vector3.ZERO,Vector3.ONE,uniform,"cylinder").name="Upper"
+		district.piece(mounted,Vector3.ZERO,Vector3.ONE,uniform,"cylinder").name="Lower"
+		district.piece(mounted,Vector3.ZERO,Vector3(0.19,0.15,0.20),Color("#141c23"),"sphere").name="Glove"
+		mounted.hide()
+		riding_arms.append(mounted)
 	for x in [-0.17,0.17]:
 		var leg := Node3D.new()
 		player_visual.add_child(leg)
@@ -218,8 +226,10 @@ func _build_world() -> void:
 	marker.no_depth_test = true
 	marker.modulate = Color("#f5ce76")
 	add_child(marker)
+	traffic.blockers.append(car)
+	traffic.blockers.append(pursuit_car)
 	for p in [Vector3(-11,0,28),Vector3(11,0,-65),Vector3(39,0,11)]:
-		district.make_car(p,Color("#8c8e8b"))
+		traffic.blockers.append(district.make_car(p,Color("#8c8e8b")))
 
 func _panel_style(color: Color, radius := 12) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -381,7 +391,7 @@ func _build_hud() -> void:
 	menu.add_child(menu_col)
 	menu_col.add_theme_constant_override("separation",16)
 	_label(menu_col,"ASAYİŞ 34",48,Color("#eef5fa"))
-	_label(menu_col,"MOTORİZE DEVRİYE  /  0.4.0",20,Color("#9dd4ec"))
+	_label(menu_col,"MOTORİZE DEVRİYE  /  0.5.0",20,Color("#9dd4ec"))
 	_label(menu_col,"Tek oyunculu • Çevrimdışı",19)
 	menu_col.add_child(_button("VARDİYAYA DEVAM ET",_hide_menu,Vector2(470,68)))
 	menu_col.add_child(_button("KAMERA: FPS / TPS",_toggle_camera,Vector2(470,52)))
@@ -572,7 +582,7 @@ func _cargo_tap(pos: Vector2) -> bool:
 
 func _toggle_radio() -> void:
 	if radio != null:
-		radio.enabled = not radio.enabled
+		radio.set_enabled(not radio.enabled)
 		radio_button.text = "TELSİZ: AÇIK" if radio.enabled else "TELSİZ: KAPALI"
 
 func _set_car_collision(actor: Node3D, value: bool) -> void:
@@ -606,7 +616,9 @@ func _tick_stop(delta: float) -> void:
 	if not stop_requested or car_ready:
 		return
 	var goal := District.CHECKPOINT+Vector3(3.2,0,0)
-	car.position = car.position.move_toward(goal,delta*6.0)
+	var next: Vector3 = car.position.move_toward(goal,delta*6.0)
+	if traffic._safe(car,next):
+		car.position = next
 	if car.position.distance_to(goal)<0.05:
 		car_ready = true
 		_say("Merkez: Araç durdu. Kontrole başlayabilirsin.")
@@ -631,10 +643,22 @@ func _start_pursuit() -> void:
 	pursuit_state = 1
 	pursuit_time = 0
 	follow_time = 0
-	pursuit_direction = 1.0
-	pursuit_velocity=10.0
-	pursuit_car.position = Vector3(3.2,0,-24)
-	pursuit_car.rotation.y = PI
+	var route = traffic.routes[mission.shifts%traffic.routes.size()]
+	var start: float = route.nearest_distance(Vector3(3.2 if mission.shifts%2==0 else -3.2,0,-24))
+	# Choose a free point before making the target visible.
+	var placed := false
+	for attempt in range(16):
+		var pose: Transform3D = route.pose(start)
+		if traffic.spawn_clear(pursuit_car,pose.origin):
+			pursuit_car.transform=pose
+			placed=true
+			break
+		start=fposmod(start+9.0,route.length)
+	if not placed:
+		pursuit_state=0
+		_say("Takip ihbarı için yolun açılmasını bekle.")
+		return
+	pursuit_entry={"node":pursuit_car,"route":route,"progress":start,"speed":0.0}
 	pursuit_car.show()
 	pursuit_marker.show()
 	_set_car_collision(pursuit_car,true)
@@ -645,20 +669,7 @@ func _tick_pursuit(delta: float) -> void:
 	if pursuit_state != 1:
 		return
 	pursuit_time += delta
-	# Fictional route-following vehicle changes speed smoothly with traffic.
-	var desired_speed := 10.0+sin(pursuit_time*0.6)*1.6
-	for entry in traffic.cars:
-		var other: Node3D = entry.node
-		var offset: Vector3 = other.position-pursuit_car.position
-		if absf(offset.x)<2.1 and offset.z*pursuit_direction>0 and offset.z*pursuit_direction<8:
-			desired_speed=4.0
-	pursuit_velocity=move_toward(pursuit_velocity,desired_speed,delta*3.0)
-	pursuit_car.position.z += pursuit_direction*pursuit_velocity*delta
-	if absf(pursuit_car.position.z)>64:
-		pursuit_direction *= -1
-		pursuit_car.position.z = clampf(pursuit_car.position.z,-64,64)
-		pursuit_car.position.x = 3.2*pursuit_direction
-		pursuit_car.rotation.y = PI if pursuit_direction>0 else 0.0
+	traffic.tick_vehicle(pursuit_entry,delta,10.0+sin(pursuit_time*0.6)*1.6)
 	var dist: float = bike.global_position.distance_to(pursuit_car.global_position)
 	if riding and bike.siren_on and dist>=5.0 and dist<=19.0:
 		follow_time += delta
@@ -691,11 +702,7 @@ func _physics_process(delta: float) -> void:
 		stick = Vector2.ZERO
 	if riding:
 		bike.drive(stick,delta)
-		player.global_position = bike.global_position+bike.global_basis.z*0.25+Vector3(0,1.1,0)
-		player_visual.rotation.y = bike.rotation.y
-		player_visual.rotation.z = bike.lean
-		for limb in limbs:
-			limb.rotation.x = -0.65
+		_pose_rider()
 	else:
 		bike.park(delta)
 		var move_dir := Vector3(stick.x,0,stick.y).rotated(Vector3.UP,cam_yaw)
@@ -704,6 +711,10 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y -= 18.0*delta
 		player.move_and_slide()
 		player_visual.rotation.z = 0
+		for arm in riding_arms:
+			arm.hide()
+		for i in range(2):
+			limbs[i].show()
 		if move_dir.length_squared()>0.02:
 			player_visual.rotation.y = lerp_angle(player_visual.rotation.y,atan2(-move_dir.x,-move_dir.z),minf(1,delta*12))
 		for i in range(limbs.size()):
@@ -724,6 +735,29 @@ func _physics_process(delta: float) -> void:
 		if world_audio != null and not test_mode:
 			world_audio.update(riding,bike.speed,bike.siren_on,menu.visible)
 	joystick_knob.position = Vector2(50,50)+stick*48
+
+func _segment(mesh: MeshInstance3D,a: Vector3,b: Vector3,radius: float) -> void:
+	var d := b-a
+	mesh.position=(a+b)*0.5
+	mesh.basis=Basis(Quaternion(Vector3.UP,d.normalized()))*Basis.from_scale(Vector3(radius,d.length(),radius))
+
+func _pose_rider() -> void:
+	# Grip positions are in the bike's leaning visual frame, not world axes.
+	player.global_position=bike.visual.to_global(Vector3(0,1.05,0.14))
+	player_visual.global_basis=bike.visual.global_basis
+	for i in range(2):
+		limbs[i].hide()
+		var arm: Node3D = riding_arms[i]
+		arm.show()
+		var side := -1.0 if i==0 else 1.0
+		var shoulder := Vector3(side*0.30,0.30,-0.10)
+		var grip: Vector3 = player_visual.to_local(bike.visual.to_global(Vector3(side*0.54,1.30,-0.66)))
+		var elbow := shoulder.lerp(grip,0.47)+Vector3(side*0.065,-0.18,0)
+		_segment(arm.get_node("Upper"),shoulder,elbow,0.19)
+		_segment(arm.get_node("Lower"),elbow,grip,0.16)
+		arm.get_node("Glove").position=grip
+	for i in range(2,4):
+		limbs[i].rotation.x=0.75
 
 func _update_camera(delta: float) -> void:
 	if incident_panel.visible and calls.active:

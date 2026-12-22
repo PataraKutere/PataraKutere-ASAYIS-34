@@ -47,6 +47,16 @@ func _test() -> void:
 	await _frames(3)
 	game._interact()
 	check(game.riding,"mount interaction")
+	await _frames(2)
+	var grip_error := 0.0
+	for i in range(2):
+		var expected: Vector3 = game.bike.visual.to_global(Vector3(-0.54 if i==0 else 0.54,1.30,-0.66))
+		grip_error=maxf(grip_error,game.riding_arms[i].get_node("Glove").global_position.distance_to(expected))
+	check(grip_error<0.02,"both hands aligned with front handlebar")
+	check(game.district.get_node("StationSign").global_basis.z.dot(Vector3.FORWARD)>0.99,"station sign faces forecourt")
+	check(D.WORLD_HALF==164.0,"world dimensions doubled")
+	check(game.radio.dispatch_text("Araç tamamen durana kadar bekle.").is_empty() and game.radio.dispatch_text("Merkez: Araç durdu. Kontrole başlayabilirsin.").is_empty(),"local prompts not spoken")
+	check(game.radio.dispatch_text("Merkez: Aranan araç ihbarı. İkazı aç, güvenli mesafede takip et.")=="Dikkat, aranan araç ihbarı.","short radio dispatch")
 	var start: Vector3 = game.bike.position
 	Input.action_press("move_up")
 	await _frames(65)
@@ -105,7 +115,7 @@ func _test() -> void:
 	game.riding = true
 	game.bike.siren_on = true
 	for i in range(11):
-		game.bike.position = game.pursuit_car.position-Vector3(0,0,8)
+		game.bike.position = game.pursuit_car.position+game.pursuit_car.basis.z*8.0
 		game._tick_pursuit(0.5)
 	check(game.pursuit_state==2 and not game.pursuit_car.visible and game.mission.xp==700,"pursuit completed with reward")
 	game.riding = false
@@ -152,6 +162,51 @@ func _test() -> void:
 		game._incident_decide(game.calls.current().report)
 		check(not game.calls.active and not game.incident_panel.visible,"incident completed")
 	check(game.calls.completed==3 and game.mission.xp==1340 and not game.calls.offer(),"incident chain rewards once")
+	var seen: Dictionary={}
+	var calls_script=preload("res://scripts/incidents.gd")
+	for shift in range(7):
+		var rotation_check=calls_script.new()
+		rotation_check.reset(shift)
+		for i in range(3):
+			rotation_check.accept()
+			var c: Dictionary=rotation_check.current()
+			seen[c.title]=true
+			rotation_check.checked_id=true
+			rotation_check.checked_item=true
+			rotation_check.decide(c.report)
+	check(seen.size()==20,"20 unique incident scenarios across shifts")
+	for route in game.traffic.routes:
+		var max_jump:=0.0
+		var last: Vector3=route.sample(0)
+		for i in range(1,2001):
+			var next: Vector3=route.sample(route.length*i/2000.0)
+			max_jump=maxf(max_jump,last.distance_to(next))
+			last=next
+		check(max_jump<0.5 and last.distance_to(route.sample(0))<0.001,"continuous loop including seam")
+		check(route.pose(route.length*0.2).basis.z.dot(route.pose(route.length*0.55).basis.z)<0.7,"route includes actual turns")
+	var sample_car: Node3D=game.traffic.cars[0].node
+	var other_car: Node3D=game.traffic.cars[1].node
+	var old_pos: Vector3=sample_car.position
+	sample_car.position=Vector3(120,0,120)
+	other_car.position=Vector3(120,0,124.7)
+	check(not game.traffic._safe(sample_car,Vector3(120,0,121)),"vehicle proposal cannot overlap traffic")
+	sample_car.position=old_pos
+	var route=game.traffic.routes[0]
+	var isolated=Node3D.new()
+	game.add_child(isolated)
+	var state={"node":isolated,"route":route,"progress":route.length-1.5,"speed":4.0}
+	isolated.transform=route.pose(state.progress)
+	var before: Vector3=isolated.position
+	# Route seam test with actual vehicle stepping; temporarily remove unrelated traffic.
+	var saved_cars: Array=game.traffic.cars.duplicate()
+	var saved_blockers: Array=game.traffic.blockers.duplicate()
+	game.traffic.cars.clear()
+	game.traffic.blockers.clear()
+	game.traffic.tick_vehicle(state,0.5,6.0)
+	check(state.progress<5.0 and isolated.position.distance_to(before)>0.5 and isolated.position.distance_to(before)<3.5,"vehicle crosses route seam without teleport")
+	game.traffic.cars.assign(saved_cars)
+	game.traffic.blockers.assign(saved_blockers)
+	isolated.queue_free()
 	var restored=preload("res://scripts/incidents.gd").new()
 	restored.restore(game.calls.snapshot())
 	check(restored.completed==3 and not restored.offer(),"incident progress persists")

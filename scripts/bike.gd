@@ -25,7 +25,7 @@ func build(district: Node3D) -> void:
 	add_child(visual)
 	district.piece(visual,Vector3(0,0.75,-0.12),Vector3(0.61,0.56,1.13),Color("#af343c"))
 	district.piece(visual,Vector3(0,0.50,0.18),Vector3(0.52,0.50,0.85),Color("#35393e"))
-	district.piece(visual,Vector3(0,0.91,0.60),Vector3(0.52,0.16,0.85),Color("#171d21"))
+	district.piece(visual,Vector3(0,0.91,0.44),Vector3(0.52,0.16,1.11),Color("#171d21"))
 	district.piece(visual,Vector3(0,1.05,-0.77),Vector3(0.72,0.32,0.32),Color("#b62e37"))
 	district.piece(visual,Vector3(0,1.29,-0.82),Vector3(0.46,0.34,0.08),Color("#456373"))
 	district.piece(visual,Vector3(0,1.12,-0.61),Vector3(0.98,0.12,0.12),Color("#272d31"))

@@ -1,5 +1,8 @@
 extends Node3D
 ## Small deterministic city population, with capped actors and route-based traffic.
+const Route = preload("res://scripts/road_route.gd")
+var blockers: Array[Node3D] = []
+var routes: Array = []
 var cars: Array[Dictionary] = []
 var pedestrians: Array[Dictionary] = []
 var district: Node3D
@@ -12,15 +15,20 @@ func build(d: Node3D, p: Node3D, b: Node3D) -> void:
 	district = d
 	player = p
 	bike = b
-	for i in range(6):
-		var horizontal := i >= 3
-		var lane := 3.2 if horizontal else -3.2
-		var axis := Vector3.RIGHT if horizontal else Vector3.BACK
-		var offset := Vector3(0,0,lane) if horizontal else Vector3(lane,0,0)
-		var pos := offset + axis * (-65.0 + (i % 3)*43.0)
-		var car: Node3D = d.make_car(pos, [Color("#d3d2ca"),Color("#6a829b"),Color("#824d4c")][i%3])
-		car.rotation.y = -PI/2 if horizontal else PI
-		cars.append({"node":car,"axis":axis,"offset":offset,"speed":5.5+float(i%3),"travel":-65.0+float(i%3)*43})
+	# Two independently circulating lanes; no wrapping world coordinates.
+	for side in [1.0,-1.0]:
+		var route = Route.new()
+		var corners := [Vector3(side*3.2,0,-76.8),Vector3(side*3.2,0,76.8),Vector3(side*76.8,0,76.8),Vector3(side*76.8,0,-76.8)]
+		if side>0:
+			corners.reverse()
+		route.build(corners)
+		routes.append(route)
+	for i in range(10):
+		var route = routes[i%2]
+		var progress: float = route.length*float(i/2)/5.0+18.0
+		var car: Node3D = d.make_car(Vector3.ZERO,[Color("#d3d2ca"),Color("#6a829b"),Color("#824d4c"),Color("#b3a473")][i%4])
+		car.transform=route.pose(progress)
+		cars.append({"node":car,"route":route,"progress":progress,"speed":0.0,"cruise":6.0+float(i%3)})
 	for i in range(8):
 		var pnode := Node3D.new()
 		add_child(pnode)
@@ -43,34 +51,8 @@ func tick(delta: float) -> void:
 	if not active:
 		return
 	elapsed += delta
-	# Alternate intersection priority. Cars stop for the player and nearby traffic.
 	for entry in cars:
-		var car: Node3D = entry.node
-		var axis: Vector3 = entry.axis
-		var travel: float = entry.travel
-		var blocked := false
-		for actor in [player,bike]:
-			var diff: Vector3 = actor.global_position-car.global_position
-			diff.y = 0
-			var ahead := diff.dot(axis)
-			if ahead > -1.8 and ahead < 6.0 and (diff-axis*ahead).length()<1.8:
-				blocked = true
-		for other in cars:
-			if other.node == car:
-				continue
-			var diff: Vector3 = other.node.global_position-car.global_position
-			var ahead := diff.dot(axis)
-			if ahead > 0.0 and ahead < 6.5 and (diff-axis*ahead).length()<2.0:
-				blocked = true
-		var red: bool = (int(elapsed/9.0)%2==0) == (axis==Vector3.RIGHT)
-		if red and travel>-10.0 and travel<-4.0:
-			blocked = true
-		if not blocked:
-			travel += float(entry.speed)*delta
-		if travel>73:
-			travel = -73.0
-		entry.travel = travel
-		car.position = entry.offset+axis*travel
+		tick_vehicle(entry,delta,float(entry.cruise))
 	for entry in pedestrians:
 		var p: Node3D = entry.node
 		var z: float = entry.z
@@ -85,3 +67,80 @@ func tick(delta: float) -> void:
 		p.rotation.y = PI if direction>0 else 0.0
 		for i in range(2):
 			entry.legs[i].rotation.x = sin(elapsed*7.5)*0.55*(-1 if i==0 else 1)
+
+func _clearance(actor: Node3D, position: Vector3, direction: Vector3) -> float:
+	var best := 14.0
+	for other in cars:
+		var n: Node3D = other.node
+		if n!=actor:
+			best=minf(best,_gap(n,position,direction,4.6))
+	for n in blockers:
+		if n!=actor and n.visible:
+			best=minf(best,_gap(n,position,direction,4.6))
+	for n in [player,bike]:
+		best=minf(best,_gap(n,position,direction,3.3))
+	return best
+
+func _gap(other: Node3D, position: Vector3, direction: Vector3, minimum: float) -> float:
+	var offset := other.global_position-position
+	offset.y=0
+	var ahead := offset.dot(direction)
+	if ahead< -0.4 or ahead>15.0:
+		return 14.0
+	var across := (offset-direction*ahead).length()
+	if across<2.65:
+		return maxf(0.0,ahead-minimum)
+	return 14.0
+
+func _safe(actor: Node3D, position: Vector3) -> bool:
+	for other in cars:
+		var n: Node3D = other.node
+		if n!=actor and not _separated(actor,n,position,4.55):
+			return false
+	for n in blockers:
+		if n!=actor and n.visible and not _separated(actor,n,position,4.55):
+			return false
+	for n in [player,bike]:
+		if not _separated(actor,n,position,3.0):
+			return false
+	return true
+
+func _separated(actor: Node3D, other: Node3D, position: Vector3, limit: float) -> bool:
+	var a := Vector2(position.x,position.z)
+	var b := Vector2(other.global_position.x,other.global_position.z)
+	var old := Vector2(actor.global_position.x,actor.global_position.z)
+	# If a player enters an existing space, allow only separation-increasing movement.
+	return a.distance_to(b)>=limit or a.distance_to(b)>old.distance_to(b)+0.001
+
+func tick_vehicle(entry: Dictionary, delta: float, cruise: float) -> void:
+	var actor: Node3D = entry.node
+	var route = entry.route
+	var remaining := minf(delta,0.5)
+	while remaining>0.0001:
+		var dt := minf(remaining,0.05)
+		remaining -= dt
+		var current: float = entry.progress
+		var pose: Transform3D = route.pose(current)
+		var forward: Vector3 = -pose.basis.z
+		var gap := _clearance(actor,pose.origin,forward)
+		var desired := minf(cruise,sqrt(2.0*7.0*gap))
+		var ahead: Transform3D = route.pose(current+5)
+		if forward.dot(-ahead.basis.z)<0.94:
+			desired=minf(desired,4.0)
+		entry.speed=move_toward(float(entry.speed),desired,(3.0 if desired>entry.speed else 9.0)*dt)
+		var step := minf(float(entry.speed)*dt,gap)
+		var new_pose: Transform3D = route.pose(current+step)
+		if step>0.0001 and _safe(actor,new_pose.origin):
+			entry.progress=fposmod(current+step,route.length)
+			actor.transform=new_pose
+		elif step>0.0001:
+			entry.speed=0.0
+
+func spawn_clear(actor: Node3D,p: Vector3) -> bool:
+	for other in cars:
+		if other.node!=actor and other.node.position.distance_to(p)<4.7:
+			return false
+	for n in blockers:
+		if n!=actor and n.visible and n.position.distance_to(p)<4.7:
+			return false
+	return player.position.distance_to(p)>3.5 and bike.position.distance_to(p)>3.5

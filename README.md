@@ -1,4 +1,4 @@
-# ASAYİŞ 34 — 0.4.0
+# ASAYİŞ 34 — 0.5.0
 Android-first, offline original 3D motorcycle policing game. Fictional characters, city and registry. Not affiliated with a public institution.
 
 ## First playable shift
@@ -36,3 +36,11 @@ Current assets are original procedural geometry with shared materials and batche
 - Original generated engine, siren and ambient sound loops with separate effects and radio toggles; parameter updates limited to telemetry tick.
 - XP level display, saved completed incidents and rotating shift order. Unfinished incidents restart after relaunch.
 - Automated integration tests cover old shift and new incident flows. Android ARM64 debug build, offline only; no web or iOS changes.
+
+## 0.5.0 – expanded district and driving fixes
+- 328 × 328 metre district (4× previous area), connected avenues and nine junctions; expanded buildings, road markings, textured facades, chamfered cars and procedural sky. Original stylized assets, not photorealistic.
+- Two rounded closed lane routes, ten circulating cars, safe spawn, bounded movement substeps and conservative separation checks shared by pursuit and traffic. Target speeds vary; lane switching and full navigation are still pending.
+- Mounted rider hands follow exact forward handlebar anchors in the bike's leaning frame; improved pillion pose and visual wheel geometry.
+- 20 fictional dispatch scenarios rotate in sets of three per shift. Two interaction templates (person/property and evidence operation), distinct records/places/outcomes.
+- Dispatch speech only for short essential messages; repeats suppressed, softer fallback tone, installed Turkish OS voice when available, independent audio controls. No remote backend.
+- Android ARM64 only. Real phone FPS, visual inspection and native TTS quality remain unverified by automated tests.
