@@ -198,3 +198,42 @@ func add_trunk(car: Node3D) -> Dictionary:
 	cargo.hide()
 	return {"lid":lid,"cargo":cargo}
 
+
+func add_cabin(car: Node3D) -> Dictionary:
+	var cabin := Node3D.new()
+	car.add_child(cabin)
+	cabin.position = Vector3(0.75,0.97,-0.25)
+	var door := Node3D.new()
+	cabin.add_child(door)
+	door.position = Vector3(0.25,-0.25,-0.78)
+	piece(door,Vector3(0,0,0.63),Vector3(0.10,0.58,1.28),Color("#404d59"))
+	piece(door,Vector3(0,0.04,0.85),Vector3(0.12,0.09,0.28),Color("#b3b3b3"))
+	var dash := piece(cabin,Vector3(0.20,0.18,-0.75),Vector3(0.51,0.19,0.41),Color("#725c52"))
+	var seat := piece(cabin,Vector3(0.24,0.13,0.37),Vector3(0.43,0.25,0.43),Color("#897969"))
+	dash.hide()
+	seat.hide()
+	return {"door":door,"dash":dash,"seat":seat}
+
+func make_incident_props(parent: Node3D) -> Dictionary:
+	var site := Node3D.new()
+	parent.add_child(site)
+	piece(site,Vector3(0,0.05,0),Vector3(6,0.1,5),Color("#65777b"))
+	piece(site,Vector3(0,1.4,2.4),Vector3(6,2.8,0.35),Color("#63747e"))
+	piece(site,Vector3(0,2.9,0),Vector3(6.3,0.30,5.2),Color("#34444d"))
+	var evidence: Array[Node3D] = []
+	for i in range(3):
+		var n := Node3D.new()
+		site.add_child(n)
+		n.position = Vector3(-1.8+1.8*i,0.6,0.4)
+		piece(n,Vector3.ZERO,Vector3(0.8,0.7,0.65),Color("#aa8454"))
+		var tag := Label3D.new()
+		n.add_child(tag)
+		tag.text = "DELİL %d"%(i+1)
+		tag.position.y = 0.75
+		tag.font_size = 38
+		tag.pixel_size = 0.012
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.modulate = Color("#f9d686")
+		evidence.append(n)
+	site.hide()
+	return {"site":site,"evidence":evidence}

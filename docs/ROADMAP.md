@@ -33,3 +33,13 @@ No misleading official police branding. No real personal data. No evidence-free 
 - Phase 10: optional wanted-vehicle pursuit with moving target, distance progress, timeout and XP.
 - Phase 14: original vehicle and environment detail, shadow option, throttled HUD; advanced art and phone profiling still pending.
 - Phase 15: expanded automated integration tests and Android APK CI. Keep signed debug artifacts distinct from production signing.
+
+
+## 0.4.0
+- Phase 3: smoother throttle/steering, lean and rotating wheels; arcade rather than simulation-grade handling.
+- Phases 7–9: three search zones with animated door/trunk, fictional person checks and item-based decisions.
+- Phase 10: traffic-aware variation of target speed and companion walking/pillion behavior. Full city routing and support AI remain pending.
+- Phases 11–12: initial warehouse evidence mission and rotating optional calls, distinct completion/reward checks; no real tactical procedures.
+- Phase 13: visible level and XP progress, saved incident completion.
+- Phase 14: cabin, companion and wheel geometry, synthesized local audio, throttled audio parameters.
+- Phase 15: expanded scene integration suite and Android-only CI; physical-device touch, FPS and sound validation remain open.

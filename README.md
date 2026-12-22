@@ -1,4 +1,4 @@
-# ASAYİŞ 34 — 0.2.0
+# ASAYİŞ 34 — 0.4.0
 Android-first, offline original 3D motorcycle policing game. Fictional characters, city and registry. Not affiliated with a public institution.
 
 ## First playable shift
@@ -17,7 +17,7 @@ godot --headless --path . --script tests/smoke.gd -- --self-test
 ```
 GitHub Actions imports, runs integration tests, exports and verifies a debug-signed ARM64 APK. Debug keys are generated per runner; this is NOT a production/update-compatible signing setup.
 
-Current assets are original procedural geometry with shared materials and batched static meshes. No realistic art assets, moving traffic, recorded radio audio, chase missions or real-device performance measurements yet.
+Current assets are original procedural geometry with shared materials and batched static meshes. Realistic art assets, recorded radio audio and real-device performance measurements remain open.
 
 ## 0.3.0 Android patrol update
 - Six route-driven traffic vehicles, intersection priority, braking near actors; eight walking pedestrians.
@@ -26,3 +26,13 @@ Current assets are original procedural geometry with shared materials and batche
 - Turkish radio text and device TTS (when an installed Turkish voice is available); generated notification beep fallback. No network service.
 - Additional original street and vehicle geometry, runtime shadows toggle, throttled HUD refresh. Still stylized procedural assets; no production-grade driving AI or device FPS benchmark.
 - Android only; desktop controls retained. No web/iOS export.
+
+
+## 0.4.0 Android incident update
+- Three rotating optional incidents after the checkpoint: person record check, lost property and fictional warehouse investigation. All records and items are fictional; report only after checks.
+- Three physical vehicle zones: animated trunk and cabin door, dashboard and seat inspection, complete-zone gating with touch or accessible buttons.
+- Visible AI companion follows on foot and rides pillion; simple local collision handling and catch-up rather than full city navigation.
+- Variable pursuit target speed responds to traffic; progressive throttle and steering, lean and animated wheel spokes.
+- Original generated engine, siren and ambient sound loops with separate effects and radio toggles; parameter updates limited to telemetry tick.
+- XP level display, saved completed incidents and rotating shift order. Unfinished incidents restart after relaunch.
+- Automated integration tests cover old shift and new incident flows. Android ARM64 debug build, offline only; no web or iOS changes.
