@@ -17,3 +17,11 @@
 
 ## Quality gates
 No misleading official police branding. No real personal data. No evidence-free detentions rewarded. Test performance on physical Android devices; FPS targets are aspirational. v0.1 is a primitive interactive prototype, not a finished game.
+
+## 0.2.0 vertical slice
+- Core: Godot native project and automated Android QA/export; pending successful CI output.
+- Character/camera: walking, limb animation, TPS/FPS and camera wall avoidance; professional models pending.
+- Motorcycle: arcade acceleration, brake, turn, lean, collisions, mounting; simulation-grade handling pending.
+- District: original roads, buildings, station forecourt, props and static mesh batching; detailed art and active traffic pending.
+- Dispatch and inspections: one repeatable station-to-checkpoint-to-station shift, five fictional cases, XP and save. Real audio, broader missions and moving NPCs pending.
+- Tests: scene smoke test and full shift logic. Physical Android touch/FPS test is a separate quality gate.

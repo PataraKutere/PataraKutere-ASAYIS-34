@@ -1,0 +1,172 @@
+extends Node3D
+## Original lightweight procedural district, shared meshes and materials.
+var materials: Dictionary = {}
+var box_mesh := BoxMesh.new()
+var sphere_mesh := SphereMesh.new()
+var cylinder_mesh := CylinderMesh.new()
+const STATION := Vector3(-12, 0, 8)
+const CHECKPOINT := Vector3(0, 0, -42)
+
+func _ready() -> void:
+	box_mesh.size = Vector3.ONE
+	sphere_mesh.radial_segments = 12
+	sphere_mesh.rings = 6
+	cylinder_mesh.radial_segments = 12
+	cylinder_mesh.rings = 1
+
+func mat(color: Color) -> StandardMaterial3D:
+	var key := color.to_html()
+	if not materials.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = 0.83
+		materials[key] = m
+	return materials[key]
+
+func piece(parent: Node3D, p: Vector3, size: Vector3, color: Color, kind := "box") -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = box_mesh if kind == "box" else (cylinder_mesh if kind == "cylinder" else sphere_mesh)
+	mesh.material_override = mat(color)
+	parent.add_child(mesh)
+	mesh.position = p
+	mesh.scale = size
+	return mesh
+
+func solid(p: Vector3, size: Vector3, color: Color) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	add_child(body)
+	body.position = p
+	piece(body, Vector3.ZERO, size, color)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	return body
+
+func sign_at(p: Vector3, value: String, color := Color.WHITE) -> void:
+	var sign := Label3D.new()
+	sign.text = value
+	sign.font_size = 42
+	sign.pixel_size = 0.012
+	sign.modulate = color
+	sign.outline_size = 6
+	add_child(sign)
+	sign.position = p
+
+func build() -> void:
+	var sunlight := DirectionalLight3D.new()
+	sunlight.rotation_degrees = Vector3(-53, -28, 0)
+	sunlight.light_energy = 1.15
+	sunlight.shadow_enabled = true
+	sunlight.directional_shadow_max_distance = 75.0
+	add_child(sunlight)
+	var env := WorldEnvironment.new()
+	var resource := Environment.new()
+	resource.background_mode = Environment.BG_COLOR
+	resource.background_color = Color("#a1c6dd")
+	resource.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	resource.ambient_light_color = Color("#cad6e2")
+	resource.ambient_light_energy = 0.7
+	env.environment = resource
+	add_child(env)
+	solid(Vector3(0,-0.3,0), Vector3(164,0.6,164), Color("#839078"))
+	for side in [-1,1]:
+		piece(self, Vector3(side*8,0.055,0), Vector3(2.1,0.11,155), Color("#b9b7ad"))
+		piece(self, Vector3(0,0.055,side*8), Vector3(155,0.11,2.1), Color("#b9b7ad"))
+	piece(self, Vector3(0,0.008,0), Vector3(13.8,0.016,156), Color("#42474b"))
+	piece(self, Vector3(0,0.012,0), Vector3(156,0.016,13.8), Color("#42474b"))
+	for i in range(-12,13):
+		if abs(i) > 1:
+			piece(self, Vector3(0,0.025,i*6), Vector3(0.14,0.018,2.8), Color("#eadfc7"))
+			piece(self, Vector3(i*6,0.025,0), Vector3(2.8,0.018,0.14), Color("#eadfc7"))
+	for ix in range(-3,4):
+		for iz in range(-3,4):
+			if ix == 0 or iz == 0 or (ix == -1 and iz == 1):
+				continue
+			var height := 6.0 + float((abs(ix*3+iz*7)%4)*2)
+			var center := Vector3(ix*20.0,height/2.0,iz*20.0)
+			var shade := Color("#a9a293") if (ix+iz)%2==0 else Color("#bdada0")
+			solid(center,Vector3(11,height,11),shade)
+			piece(self,center+Vector3(0,height/2.0+0.18,0),Vector3(11.4,0.36,11.4),Color("#4e5153"))
+			# Road-facing facade: window bands, balcony rail and shop fronts.
+			var face := -signf(float(ix))
+			for floor_index in range(int(height/2.0)):
+				piece(self,Vector3(center.x+face*5.52,1.4+floor_index*2.0,center.z),Vector3(0.07,0.9,8.4),Color("#3d5867"))
+				piece(self,Vector3(center.x+face*5.57,0.9+floor_index*2.0,center.z),Vector3(0.35,0.12,9.1),Color("#d1cbc0"))
+	# Station building with service bay and an accessible forecourt.
+	solid(Vector3(-21,3.4,15),Vector3(16,6.8,12),Color("#637581"))
+	piece(self,Vector3(-21,6.98,15),Vector3(16.4,0.36,12.4),Color("#323f46"))
+	piece(self,Vector3(-21,2.0,8.95),Vector3(7,2.8,0.07),Color("#243746"))
+	piece(self,Vector3(-21,4.8,8.83),Vector3(15,0.9,0.16),Color("#263942"))
+	sign_at(Vector3(-21,4.8,8.72),"ASAYİŞ 34 | MERKEZ")
+	piece(self,Vector3(-13,0.035,9.8),Vector3(10,0.07,10),Color("#aaa9a2"))
+	for i in range(4):
+		piece(self,Vector3(-16+i*2.2,0.08,12.5),Vector3(0.12,0.03,4.2),Color.WHITE)
+	for z in [-62,-34,-7,24,51]:
+		for side in [-1,1]:
+			piece(self,Vector3(side*10,1.2,z),Vector3(0.24,2.4,0.24),Color("#795b47"),"cylinder")
+			piece(self,Vector3(side*10,3.9,z),Vector3(3.1,3.1,3.1),Color("#60805b"),"sphere")
+			piece(self,Vector3(side*7.9,2.9,z+4),Vector3(0.14,5.8,0.14),Color("#717477"),"cylinder")
+			piece(self,Vector3(side*7.5,5.7,z+4),Vector3(0.85,0.17,0.35),Color("#e5ded0"))
+	for side in [-1,1]:
+		solid(Vector3(side*82,1,0),Vector3(0.4,2,164),Color("#929b91"))
+		solid(Vector3(0,1,side*82),Vector3(164,2,0.4),Color("#929b91"))
+
+func batch_static_geometry() -> void:
+	# One instanced draw per material/shape group for the fixed district.
+	var groups: Dictionary = {}
+	var fixed: Array[MeshInstance3D] = []
+	for child in get_children():
+		if child is MeshInstance3D:
+			fixed.append(child)
+		elif child is StaticBody3D:
+			for part in child.get_children():
+				if part is MeshInstance3D:
+					fixed.append(part)
+	for part in fixed:
+		var key := "%s:%s" % [part.mesh.get_instance_id(),part.material_override.get_instance_id()]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(part)
+	for group in groups.values():
+		if group.size()<2:
+			continue
+		var first: MeshInstance3D = group[0]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = first.mesh
+		mm.instance_count = group.size()
+		for index in range(group.size()):
+			mm.set_instance_transform(index,global_transform.affine_inverse()*group[index].global_transform)
+		var batch := MultiMeshInstance3D.new()
+		batch.multimesh = mm
+		batch.material_override = first.material_override
+		add_child(batch)
+		for part in group:
+			part.hide()
+			part.queue_free()
+
+func make_car(pos: Vector3, shade: Color) -> Node3D:
+	var car := Node3D.new()
+	add_child(car)
+	car.position = pos
+	piece(car,Vector3(0,0.62,0),Vector3(1.85,0.72,4.15),shade).name = "BodyPaint"
+	piece(car,Vector3(0,1.17,-0.25),Vector3(1.65,0.58,2.15),Color("#33444e"))
+	piece(car,Vector3(0,1.48,-0.25),Vector3(1.7,0.10,2.1),shade)
+	for z in [-1.35,1.35]:
+		for x in [-0.91,0.91]:
+			var wheel := piece(car,Vector3(x,0.36,z),Vector3(0.72,0.27,0.72),Color("#202326"),"cylinder")
+			wheel.rotation.z = PI/2
+	for x in [-0.66,0.66]:
+		piece(car,Vector3(x,0.72,-2.08),Vector3(0.45,0.18,0.04),Color("#f2e6ca"))
+		piece(car,Vector3(x,0.72,2.08),Vector3(0.45,0.18,0.04),Color("#dd4942"))
+	var body := StaticBody3D.new()
+	car.add_child(body)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.85,1.50,4.15)
+	col.shape = shape
+	col.position.y = 0.76
+	body.add_child(col)
+	return car

@@ -4,6 +4,7 @@ config_version=5
 
 [application]
 config/name="ASAYIS 34"
+config/version="0.2.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/description="Fictional motorcycle police patrol simulator"
@@ -14,7 +15,10 @@ window/size/viewport_height=720
 window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
-window/handheld/orientation=6
+window/handheld/orientation=0
+
+[input_devices]
+pointing/emulate_mouse_from_touch=false
 
 [rendering]
 renderer/rendering_method="gl_compatibility"
