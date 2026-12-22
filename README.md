@@ -1,4 +1,4 @@
-# ASAYİŞ 34 — 0.6.0
+# ASAYİŞ 34 — 0.6.1
 Android-first, offline original 3D motorcycle policing game. Fictional characters, city and registry. Not affiliated with a public institution.
 
 ## First playable shift
@@ -52,3 +52,9 @@ Current assets are original procedural geometry with shared materials and batche
 - Four incident interaction types across twenty scenarios: person records, item matching, proximity evidence pickups and roadside warning props. Wrong delivery choices reduce reward. Evidence and warning markers require physical proximity, not repeated remote clicks.
 - Live map with roads, moving traffic, player direction and task marker; new street shelters. Pursuit progress needs movement and following position, eight seconds of progress over a 90-second game timer.
 - Android-only offline game, with no paid services. Graphics remain stylized; no phone performance or subjective enjoyment measurement.
+
+## 0.6.1 – vehicle inspection and flowing traffic
+- Roadside pull-off bay and separate marked motorcycle parking; no checkpoint action from a traffic lane.
+- Four optional camera views: rear, open hood/engine bay, side/door and low underbody. Separate hinged trunk and cabin, distinct lighting and chassis. Optional views never gate a report.
+- Oriented actor footprints for traffic clearance; through traffic passes the occupied inspection bay, while genuine obstructions still block safely.
+- Batch ordinary vehicle meshes by shared material to reduce draw calls. Actual phone graphics/performance QA remains outstanding.

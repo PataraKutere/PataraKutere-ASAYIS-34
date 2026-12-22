@@ -87,6 +87,14 @@ func _test() -> void:
 	game.bike.speed = 0
 	game._interact()
 	check(not game.riding and game.player.collision_layer==1,"dismount collision restored")
+	game.player.position=Vector3(3.2,1,-42)
+	game._interact()
+	check(not game.stop_requested,"live lane cannot start checkpoint")
+	game.player.position=D.CHECKPOINT+Vector3(0,1,0)
+	game.bike.position=Vector3(3.2,0,-35)
+	game._interact()
+	check(not game.stop_requested,"bike obstructing lane must be parked before check")
+	game.bike.position=D.BIKE_PARK
 	game.player.position = D.CHECKPOINT+Vector3(0,1,0)
 	await _frames(5)
 	var npc: Node3D = game.traffic.cars[0].node
@@ -104,6 +112,39 @@ func _test() -> void:
 		game._interact()
 		check(game.inspection.visible and game.mission.phase==M.Phase.INSPECT,"inspection opens after stop %d"%i)
 		check(game.report_button.disabled,"inspection initially gated")
+		if i==0:
+			check(game.car.position.distance_to(D.CHECKPOINT_CAR)<0.05,"inspection car fully outside lane")
+			check(game.car.get_node("FrontGrille").position.z< -1.9 and game.car.get_node("TrunkPivot").position.z>0.8,"distinct front and rear")
+			check(game.car.get_node("Underbody").position.y>0.2 and game.car.get_node("TrunkFloor").position.y<0.6,"underbody clearance and separate trunk floor")
+			var records_before: bool=game.mission.checked_item
+			game._cycle_view()
+			await _frames(24)
+			check(game.hood_open and game.car.get_node("HoodPivot").rotation.x>0.9,"hood opens to actual engine bay")
+			check(game.camera.unproject_position(game.car.get_node("EngineBay").global_position+Vector3(0,0.8,-1.45)).x>530,"engine viewport outside left report panel")
+			game._cycle_view()
+			game._cycle_view()
+			await _frames(3)
+			check(game.inspection_view==3 and game.camera.position.y<0.5 and not game.mission.checked_item and not records_before,"underside view is optional and low")
+			game._cycle_view()
+			var saved: Array=game.traffic.cars.duplicate()
+			var entry: Dictionary=saved[0]
+			var saved_pose: Transform3D=entry.node.transform
+			var saved_progress: float=entry.progress
+			var saved_speed: float=entry.speed
+			var route=entry.route
+			var initial: float=route.nearest_distance(Vector3(3.2,0,-54))
+			entry.progress=initial
+			entry.node.transform=route.pose(initial)
+			entry.speed=6.0
+			game.traffic.cars.clear()
+			game.traffic.cars.append(entry)
+			for step in range(100):
+				game.traffic.tick_vehicle(entry,0.05,6.0)
+			check(fposmod(entry.progress-initial,route.length)>23.0,"through traffic passes occupied inspection bay without stopping")
+			entry.node.transform=saved_pose
+			entry.progress=saved_progress
+			entry.speed=saved_speed
+			game.traffic.cars.assign(saved)
 		var c: Dictionary=game.mission.current_case()
 		game._query_record()
 		if c.wanted:

@@ -56,6 +56,9 @@ var traffic: Node3D
 var radio: Node
 var trunk: Dictionary
 var trunk_open := false
+var inspection_view := 0
+var hood_open := false
+var view_button: Button
 var stop_requested := false
 var car_ready := false
 var trunk_button: Button
@@ -182,7 +185,7 @@ func _build_world() -> void:
 	camera.fov = 72.0
 	camera.current = true
 	add_child(camera)
-	car = district.make_car(District.CHECKPOINT+Vector3(5.55,0,18),Color("#536d86"))
+	car = district.make_car(District.CHECKPOINT_CAR+Vector3(0,0,18),Color("#536d86"),true)
 	car.rotation.y = 0.0
 	checkpoint_driver = Node3D.new()
 	car.add_child(checkpoint_driver)
@@ -238,9 +241,6 @@ func _build_world() -> void:
 	pursuit_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	pursuit_marker.modulate = Color("#ffb76c")
 	pursuit_marker.hide()
-	for x in [-5.5,-3.2,0.8,5.7]:
-		district.piece(district,District.CHECKPOINT+Vector3(x,0.25,3.5),Vector3(0.35,0.5,0.35),Color("#e78738"),"cylinder")
-		district.piece(district,District.CHECKPOINT+Vector3(x,0.32,3.5),Vector3(0.37,0.1,0.37),Color.WHITE,"cylinder")
 	marker = Label3D.new()
 	marker.font_size = 48
 	marker.pixel_size = 0.016
@@ -248,7 +248,7 @@ func _build_world() -> void:
 	marker.no_depth_test = true
 	marker.modulate = Color("#f5ce76")
 	add_child(marker)
-	support_car=district.make_car(Vector3(5.55,0,-18),Color("#b7c6ce"))
+	support_car=district.make_car(District.CHECKPOINT_CAR+Vector3(0,0,18),Color("#b7c6ce"))
 	district.piece(support_car,Vector3(0,1.56,-0.25),Vector3(1.02,0.12,0.24),Color("#334d62"))
 	support_light=district.piece(support_car,Vector3(-0.37,1.65,-0.25),Vector3(0.32,0.14,0.20),Color("#6bbbea"))
 	support_driver=Node3D.new()
@@ -263,7 +263,7 @@ func _build_world() -> void:
 		car.hide()
 		_set_car_collision(car,false)
 	traffic.blockers.append(pursuit_car)
-	for p in [Vector3(-11,0,28),Vector3(11,0,-65),Vector3(39,0,11)]:
+	for p in [Vector3(-11,0,28),Vector3(11,0,-96),Vector3(39,0,11)]:
 		traffic.blockers.append(district.make_car(p,Color("#8c8e8b")))
 
 func _panel_style(color: Color, radius := 12) -> StyleBoxFlat:
@@ -407,8 +407,12 @@ func _build_hud() -> void:
 	zones.add_child(trunk_button)
 	cabin_button = _button("Kabini aç",_toggle_cabin,Vector2(230,46))
 	zones.add_child(cabin_button)
-	zone_button = _button("Bölge: bagaj",_cycle_zone,Vector2(480,44))
-	details.add_child(zone_button)
+	var views := HBoxContainer.new()
+	details.add_child(views)
+	zone_button = _button("Bölge: bagaj",_cycle_zone,Vector2(230,44))
+	views.add_child(zone_button)
+	view_button = _button("Görünüm: arka",_cycle_view,Vector2(230,44))
+	views.add_child(view_button)
 	item_button = _button("Eşyayı incele",_query_item,Vector2(480,46))
 	details.add_child(item_button)
 	item_label = _label(details,"",17)
@@ -441,7 +445,7 @@ func _build_hud() -> void:
 	menu.add_child(menu_col)
 	menu_col.add_theme_constant_override("separation",16)
 	_label(menu_col,"ASAYİŞ 34",48,Color("#eef5fa"))
-	_label(menu_col,"MOTORİZE DEVRİYE  /  0.6.0",20,Color("#9dd4ec"))
+	_label(menu_col,"MOTORİZE DEVRİYE  /  0.6.1",20,Color("#9dd4ec"))
 	_label(menu_col,"Tek oyunculu • Çevrimdışı",19)
 	menu_col.add_child(_button("VARDİYAYA DEVAM ET",_hide_menu,Vector2(470,68)))
 	menu_col.add_child(_button("KAMERA: FPS / TPS",_toggle_camera,Vector2(470,52)))
@@ -636,11 +640,29 @@ func _incident_decide(report: bool) -> void:
 	_save()
 	_refresh_hud()
 
+func _cycle_view() -> void:
+	if not inspection.visible:
+		return
+	inspection_view=(inspection_view+1)%4
+	hood_open=inspection_view==1
+	if inspection_view!=0:
+		trunk_open=false
+		trunk.cargo.hide()
+		cargo_label.hide()
+	if inspection_view!=2:
+		cabin_open=false
+		cabin.dash.hide()
+		cabin.seat.hide()
+	# Optional visual views do not set any search or record flags.
+	_update_case()
+
 func _toggle_cabin() -> void:
 	if not inspection.visible or not mission.search_needed():
 		return
 	cabin_open=not cabin_open
 	if cabin_open:
+		inspection_view=2
+		hood_open=false
 		trunk_open=false
 		trunk.cargo.hide()
 		cargo_label.hide()
@@ -713,6 +735,8 @@ func _reset_stop() -> void:
 	stop_requested = false
 	car_ready = false
 	trunk_open = false
+	hood_open=false
+	inspection_view=0
 	cabin_open=false
 	selected_zone=0
 	zone_mask=0
@@ -720,16 +744,17 @@ func _reset_stop() -> void:
 	cabin.seat.hide()
 	cabin.door.rotation.y=0
 	trunk.lid.rotation.x = 0.0
+	car.get_node("HoodPivot").rotation.x=0.0
 	trunk.cargo.hide()
 	cargo_label.hide()
-	car.position = District.CHECKPOINT+Vector3(5.55,0,18)
+	car.position = District.CHECKPOINT_CAR+Vector3(0,0,18)
 	car.show()
 	_set_car_collision(car,true)
 
 func _tick_stop(delta: float) -> void:
 	if not stop_requested or car_ready:
 		return
-	var goal := District.CHECKPOINT+Vector3(5.55,0,0)
+	var goal := District.CHECKPOINT_CAR
 	var next: Vector3 = car.position.move_toward(goal,delta*6.0)
 	if traffic._safe(car,next):
 		car.position = next
@@ -743,6 +768,8 @@ func _toggle_trunk() -> void:
 		return
 	trunk_open = not trunk_open
 	if trunk_open:
+		inspection_view=0
+		hood_open=false
 		cabin_open=false
 		cabin.dash.hide()
 		cabin.seat.hide()
@@ -845,6 +872,8 @@ func _physics_process(delta: float) -> void:
 	partner.follow(player,bike,riding,delta)
 	cabin.door.rotation.y=move_toward(cabin.door.rotation.y,-1.1 if cabin_open else 0.0,delta*4.5)
 	trunk.lid.rotation.x = move_toward(trunk.lid.rotation.x,-1.1 if trunk_open else 0.0,delta*5.0)
+	var hood: Node3D=car.get_node("HoodPivot")
+	hood.rotation.x=move_toward(hood.rotation.x,1.05 if hood_open else 0.0,delta*5.0)
 	_update_camera(delta)
 	telemetry_elapsed += delta
 	if telemetry_elapsed>=0.12:
@@ -879,23 +908,36 @@ func _pose_rider() -> void:
 
 func _update_camera(delta: float) -> void:
 	if incident_panel.visible and calls.active:
+		camera.h_offset=0.0
+		camera.fov=72.0
 		var focus: Vector3 = calls.current().position+Vector3.UP*1.1
 		var desired: Vector3 = focus+Vector3(-2.0,1.8,-4.1)
 		camera.global_position=camera.global_position.lerp(desired,minf(1,delta*10))
 		camera.look_at(focus,Vector3.UP)
 		return
-	if inspection.visible and cabin_open:
-		var focus: Vector3 = car.global_position+car.global_basis.x*0.8+Vector3.UP*1.0
-		var desired: Vector3 = focus+car.global_basis.x*4.0+Vector3.UP*1.8
-		camera.global_position=camera.global_position.lerp(desired,minf(1,delta*10))
-		camera.look_at(focus,Vector3.UP)
-		return
 	if inspection.visible:
-		var focus: Vector3 = car.global_position+car.global_basis.z*1.25+Vector3.UP*1.05
-		var desired: Vector3 = focus+car.global_basis.z*3.5+Vector3.UP*2.1-car.global_basis.x*1.3
-		camera.global_position = camera.global_position.lerp(desired,minf(1,delta*10))
-		camera.look_at(focus,Vector3.UP)
+		var focus: Vector3
+		var desired: Vector3
+		match inspection_view:
+			0: # Rear, with the cargo opening visible from above.
+				focus=Vector3(0,0.83,1.30)
+				desired=Vector3(-1.55,2.95,4.65)
+			1: # Front, hood lifted to show the engine compartment.
+				focus=Vector3(0,0.79,-1.36)
+				desired=Vector3(-1.65,3.10,-4.80)
+			2: # Road-facing door; never put the camera through the adjacent building.
+				focus=Vector3(-0.40,0.95,0.05)
+				desired=Vector3(-3.90,2.25,0.45)
+			_: # Ground-level view of wheels, clearance and underside.
+				focus=Vector3(0,0.34,0.0)
+				desired=Vector3(-3.65,0.35,-2.9)
+		camera.fov=60.0
+		camera.h_offset=-1.05
+		camera.global_position=car.to_global(desired)
+		camera.look_at(car.to_global(focus),Vector3.UP)
 		return
+	camera.h_offset=0.0
+	camera.fov=72.0
 	var yaw: float = cam_yaw
 	if riding:
 		yaw = bike.rotation.y+cam_yaw
@@ -995,6 +1037,17 @@ func _near(p: Vector3, radius: float) -> bool:
 	var d := player.global_position-p
 	return Vector2(d.x,d.z).length()<radius
 
+func _at_checkpoint() -> bool:
+	# Do not allow a control to begin while standing in a live lane.
+	return player.global_position.x>=7.4 and player.global_position.x<=14.1 and absf(player.global_position.z-District.CHECKPOINT.z)<6.0
+
+func _bike_clear_of_checkpoint_lane() -> bool:
+	var p: Vector3=bike.global_position
+	# A parked bike in a live lane is a genuine obstruction, not something traffic can ghost through.
+	if absf(p.z-District.CHECKPOINT.z)>22.0:
+		return true
+	return absf(p.x)>=7.4
+
 func _interact() -> void:
 	if inspection.visible or incident_panel.visible or menu.visible or (handover_state!=0 and not riding):
 		return
@@ -1006,7 +1059,10 @@ func _interact() -> void:
 			player.collision_layer = 1
 			player.collision_mask = 1
 			player.velocity = Vector3.ZERO
-			player.global_position = bike.global_position+bike.global_basis.x*1.35+Vector3(0,1.0,0)
+			var exit_side: Vector3=bike.global_basis.x*1.35
+			if bike.global_position.x>7.4 and absf(bike.global_position.z-District.CHECKPOINT.z)<20.0:
+				exit_side=Vector3(-1.35 if bike.global_position.x>10.7 else 1.35,0,0)
+			player.global_position = bike.global_position+exit_side+Vector3(0,1.0,0)
 			cam_yaw = bike.rotation.y
 			camera_snap = true
 			status = "Yaya devriye. İşaretli noktaya yaklaş ve etkileşim tuşunu kullan."
@@ -1028,7 +1084,11 @@ func _interact() -> void:
 			_save()
 			_reset_stop()
 			_say("Merkez: Devriyeye başla. Kontrol noktası veya telsiz ihbarı seç.")
-	elif _near(District.CHECKPOINT,8.0) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT] and not calls.active and pursuit_state!=1 and handover_state==0:
+	elif _at_checkpoint() and not _near(bike.global_position,2.5) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT] and not calls.active and pursuit_state!=1 and handover_state==0:
+		if not _bike_clear_of_checkpoint_lane():
+			status="Trafiği açık tutmak için motosikleti MOTOR PARKI alanına al."
+			_refresh_hud()
+			return
 		if mission.phase == Mission.Phase.TRAVEL:
 			mission.arrive()
 			_save()
@@ -1046,12 +1106,16 @@ func _interact() -> void:
 		cam_yaw = 0
 		camera_snap = true
 		status = "Motorize devriye. İleri: gaz, geri: fren."
+	elif _near(District.CHECKPOINT,18.0) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT]:
+		status="Kontrol için yol dışındaki KONTROL CEBİ alanına yaklaş."
 	else:
 		status = "Merkeze, kontrol noktasına veya motosiklete yaklaş."
 	_refresh_hud()
 
 func _open_inspection() -> void:
 	inspection.show()
+	inspection_view=0
+	hood_open=false
 	movement = Vector2.ZERO
 	touch_move_id = -1
 	touch_look_id = -1
@@ -1060,6 +1124,8 @@ func _open_inspection() -> void:
 func _close_inspection() -> void:
 	inspection.hide()
 	trunk_open = false
+	hood_open=false
+	inspection_view=0
 	cabin_open=false
 	cabin.dash.hide()
 	cabin.seat.hide()
@@ -1159,7 +1225,8 @@ func _check_patrol_return() -> void:
 func _update_case() -> void:
 	var c: Dictionary=mission.current_case()
 	var paints := [Color("#536d86"),Color("#8c3b36"),Color("#737c85"),Color("#d3d2cb"),Color("#334b43")]
-	car.get_node("BodyPaint").material_override=district.mat(paints[(mission.case_index+mission.shifts)%paints.size()])
+	district.paint_car(car,paints[(mission.case_index+mission.shifts)%paints.size()])
+	view_button.text="Görünüm: "+["Arka","Motor","Yan","Alt"][inspection_view]
 	case_label.text="Araç %d/%d  •  %s  •  %s"%[mission.case_index+1,Mission.CASES_PER_SHIFT,c.plate,c.name]
 	identity_button.disabled=mission.checked_id
 	plate_button.disabled=mission.checked_plate
@@ -1218,8 +1285,8 @@ func _update_telemetry() -> void:
 		action_button.text=("İŞARET KOY" if calls.current().type=="hazard" else "DELİLİ KAYDET") if calls.current().type in ["operation","hazard"] and calls.checked_id and not calls.checked_item else "İHBARI İNCELE"
 	elif _near(District.STATION,4.2) and mission.phase in [Mission.Phase.STATION,Mission.Phase.DONE,Mission.Phase.RETURN]:
 		action_button.text = "VARDİYA RAPORU" if mission.phase == Mission.Phase.RETURN else "VARDİYA AL"
-	elif _near(District.CHECKPOINT,8.0) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT] and not calls.active and pursuit_state!=1 and handover_state==0:
-		action_button.text = "ARACI DURDUR" if not stop_requested else ("ARAÇ KONTROLÜ" if car_ready else "ARAÇ BEKLENİYOR")
+	elif _at_checkpoint() and not _near(bike.global_position,2.5) and mission.phase in [Mission.Phase.TRAVEL,Mission.Phase.INSPECT] and not calls.active and pursuit_state!=1 and handover_state==0:
+		action_button.text = "MOTORU PARK ET" if not _bike_clear_of_checkpoint_lane() else ("ARACI DURDUR" if not stop_requested else ("ARAÇ KONTROLÜ" if car_ready else "ARAÇ BEKLENİYOR"))
 	elif _near(bike.global_position,2.5):
 		action_button.text = "MOTORA BİN"
 	else:

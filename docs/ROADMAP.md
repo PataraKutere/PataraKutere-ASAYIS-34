@@ -58,3 +58,7 @@ No misleading official police branding. No real personal data. No evidence-free 
 - Phase 13: streak and persistent correct/error counts with end-of-shift summary.
 - Phases 4,14: live minimal map and street shelters; stylized geometry still in use.
 - Phase 15: automated regression checks for wanted release/report, justified search, handover, alternative route, item matching, proximity and physical warning placement. Phone QA and production signing remain open.
+
+## 0.6.1
+- Phases 3–6: shoulder inspection bay, marked motorcycle parking, traffic clearance, separate visual inspection angles and hinged vehicle compartments.
+- Phases 13–15: ordinary vehicle mesh batching and automated regression coverage. Device QA and later phase work remain open; all fifteen phases retained.

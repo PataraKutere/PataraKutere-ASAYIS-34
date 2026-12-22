@@ -7,7 +7,9 @@ var cylinder_mesh := CylinderMesh.new()
 var car_shell: ArrayMesh
 var surface_texture: ImageTexture
 const STATION := Vector3(-12, 0, 8)
-const CHECKPOINT := Vector3(0, 0, -42)
+const CHECKPOINT := Vector3(8.4, 0, -42)
+const CHECKPOINT_CAR := Vector3(12.0, 0, -42)
+const BIKE_PARK := Vector3(9.5, 0, -32)
 const WORLD_HALF := 164.0
 
 func _ready() -> void:
@@ -149,12 +151,31 @@ func build() -> void:
 					piece(self,Vector3(ix+n*1.6,0.142,iz+edge*8.4),Vector3(0.75,0.018,2.0),Color("#e5e2d8"))
 					piece(self,Vector3(ix+edge*8.4,0.142,iz+n*1.6),Vector3(2.0,0.018,0.75),Color("#e5e2d8"))
 	# Street-level bus shelters and a small parcel kiosk; shared, batched geometry.
-	for p in [Vector3(11.5,0,-34),Vector3(-11.5,0,51),Vector3(91,0,-29),Vector3(-91,0,31)]:
+	for p in [Vector3(11.5,0,-7),Vector3(-11.5,0,51),Vector3(91,0,-29),Vector3(-91,0,31)]:
 		for z in [-1.5,1.5]:
 			piece(self,p+Vector3(0,1.30,z),Vector3(0.12,2.6,0.12),Color("#50626a"),"cylinder")
 		piece(self,p+Vector3(0,2.65,0),Vector3(1.8,0.16,3.5),Color("#486774"))
 		piece(self,p+Vector3(0.65,1.5,0),Vector3(0.08,1.65,3.0),Color("#67818e"))
 		piece(self,p+Vector3(0.32,0.52,0),Vector3(0.65,0.13,2.5),Color("#857566"))
+	# Pull-off bay and marked motorcycle parking, outside both through lanes.
+	piece(self,Vector3(10.6,0.083,-43),Vector3(7.35,0.17,40),Color("#42474b"))
+	for x in [10.55,13.55]:
+		piece(self,Vector3(x,0.18,-42),Vector3(0.09,0.025,6.4),Color("#e5e2d8"))
+	for z in [-45.2,-38.8]:
+		piece(self,Vector3(12.05,0.18,z),Vector3(3.1,0.025,0.09),Color("#e5e2d8"))
+	piece(self,BIKE_PARK+Vector3(0,0.18,0),Vector3(2.5,0.025,3.2),Color("#526f77"))
+	for z in [-59,-54,-49,-44,-39]:
+		piece(self,Vector3(7.25,0.27,z),Vector3(0.32,0.54,0.32),Color("#e78738"),"cylinder")
+		piece(self,Vector3(7.25,0.36,z),Vector3(0.34,0.10,0.34),Color.WHITE,"cylinder")
+	for data in [[CHECKPOINT+Vector3(0,1.7,-4),"KONTROL CEBİ"],[BIKE_PARK+Vector3(0,1.35,0),"MOTOR PARKI"]]:
+		var tag := Label3D.new()
+		tag.text=data[1]
+		tag.font_size=38
+		tag.pixel_size=0.012
+		tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		tag.modulate=Color("#f1d787")
+		add_child(tag)
+		tag.position=data[0]
 	# Station building with service bay and an accessible forecourt.
 	solid(Vector3(-21,3.4,15),Vector3(16,6.8,12),Color("#637581"))
 	piece(self,Vector3(-21,6.98,15),Vector3(16.4,0.36,12.4),Color("#323f46"))
@@ -166,6 +187,8 @@ func build() -> void:
 		piece(self,Vector3(-16+i*2.2,0.08,12.5),Vector3(0.12,0.03,4.2),Color.WHITE)
 	for z in [-62,-34,-7,24,51]:
 		for side in [-1,1]:
+			if side==1 and z in [-62,-34]:
+				continue
 			piece(self,Vector3(side*10,1.2,z),Vector3(0.24,2.4,0.24),Color("#795b47"),"cylinder")
 			piece(self,Vector3(side*10,3.9,z),Vector3(3.1,3.1,3.1),Color("#60805b"),"sphere")
 			piece(self,Vector3(side*7.9,2.9,z+4),Vector3(0.14,5.8,0.14),Color("#717477"),"cylinder")
@@ -174,6 +197,8 @@ func build() -> void:
 		for k in range(7):
 			piece(self,Vector3(-5.4+k*1.8,0.027,side*10.5),Vector3(0.9,0.02,2.2),Color("#d9d9d0"))
 		for z in [-49,-18,18,49]:
+			if side==1 and z==-49:
+				continue
 			piece(self,Vector3(side*8.5,0.4,z),Vector3(0.55,0.8,0.65),Color("#536d66"))
 	for avenue in [-80.0,80.0]:
 		for z in [-140,-110,-47,-15,17,47,110,140]:
@@ -220,78 +245,151 @@ func batch_static_geometry() -> void:
 			part.hide()
 			part.queue_free()
 
-func make_car(pos: Vector3, shade: Color) -> Node3D:
+func _paint_part(car: Node3D, parent: Node3D, name_value: String, pos: Vector3, size: Vector3, shade: Color, bevel := false) -> MeshInstance3D:
+	var part := piece(parent,pos,size,shade)
+	part.name=name_value
+	if bevel:
+		part.mesh=car_shell
+	var painted: Array = car.get_meta("painted",[])
+	painted.append(part)
+	car.set_meta("painted",painted)
+	return part
+
+func paint_car(car: Node3D, shade: Color) -> void:
+	for part in car.get_meta("painted",[]):
+		part.material_override=mat(shade)
+
+func make_car(pos: Vector3, shade: Color, detailed := false) -> Node3D:
 	var car := Node3D.new()
 	add_child(car)
 	car.position = pos
-	var shell := piece(car,Vector3(0,0.62,0),Vector3(1.85,0.72,4.15),shade)
-	shell.mesh=car_shell
-	shell.name="BodyPaint"
-	piece(car,Vector3(0,1.16,-0.18),Vector3(1.58,0.57,1.82),Color("#33444e"))
-	var wind := piece(car,Vector3(0,1.19,-1.13),Vector3(1.56,0.68,0.10),Color("#526d7a"))
-	wind.rotation.x=-0.55
-	var rear := piece(car,Vector3(0,1.19,0.84),Vector3(1.56,0.68,0.10),Color("#405863"))
-	rear.rotation.x=0.55
+	var dark := Color("#24292d")
+	var glass := Color("#466576")
+	var trim := Color("#606a70")
+	var chassis := piece(car,Vector3(0,0.32,0),Vector3(1.48,0.20,3.70),dark)
+	chassis.name="Underbody"
+	_paint_part(car,car,"BodyPaint",Vector3(0,0.52,-1.49),Vector3(1.78,0.34,1.13),shade,true)
+	_paint_part(car,car,"RearBumper",Vector3(0,0.53,2.00),Vector3(1.81,0.35,0.23),shade,true)
+	_paint_part(car,car,"FrontBumper",Vector3(0,0.52,-2.01),Vector3(1.81,0.32,0.23),shade,true)
 	for side in [-1,1]:
-		piece(car,Vector3(side*0.8,1.18,-0.11),Vector3(0.09,0.57,0.09),shade)
-		piece(car,Vector3(side*0.94,0.88,0.15),Vector3(0.035,0.07,0.22),Color("#b9bfc1"))
-	piece(car,Vector3(0,1.48,-0.25),Vector3(1.7,0.10,2.1),shade)
+		_paint_part(car,car,"Sill"+str(side),Vector3(side*0.81,0.46,0),Vector3(0.20,0.23,2.04),shade)
+		_paint_part(car,car,"FrontFender"+str(side),Vector3(side*0.83,0.78,-1.48),Vector3(0.19,0.36,1.15),shade,true)
+		_paint_part(car,car,"RearQuarter"+str(side),Vector3(side*0.83,0.73,1.47),Vector3(0.19,0.45,1.14),shade,true)
+		_paint_part(car,car,"Mirror"+str(side),Vector3(side*1.01,1.15,-0.72),Vector3(0.24,0.15,0.27),shade,true)
+	# Hinged panels remain separate from the compartment floors.
+	var hood := Node3D.new()
+	hood.name="HoodPivot"
+	car.add_child(hood)
+	hood.position=Vector3(0,0.94,-0.86)
+	_paint_part(car,hood,"Hood",Vector3(0,0,-0.58),Vector3(1.53,0.10,1.18),shade,true)
+	var trunk := Node3D.new()
+	trunk.name="TrunkPivot"
+	car.add_child(trunk)
+	trunk.position=Vector3(0,0.98,0.91)
+	_paint_part(car,trunk,"TrunkLid",Vector3(0,0,0.55),Vector3(1.54,0.10,1.10),shade,true)
+	_paint_part(car,car,"RearPanel",Vector3(0,0.61,2.045),Vector3(1.51,0.61,0.10),shade)
+	var floor_trunk := piece(car,Vector3(0,0.50,1.46),Vector3(1.52,0.08,1.07),dark)
+	floor_trunk.name="TrunkFloor"
+	piece(car,Vector3(0,0.72,0.93),Vector3(1.53,0.48,0.10),dark)
+	var wind := piece(car,Vector3(0,1.19,-0.88),Vector3(1.60,0.58,0.08),glass)
+	wind.rotation.x=-0.63
+	var rear := piece(car,Vector3(0,1.19,0.91),Vector3(1.60,0.58,0.08),glass)
+	rear.rotation.x=0.63
+	_paint_part(car,car,"Roof",Vector3(0,1.48,0.01),Vector3(1.60,0.12,1.50),shade,true)
+	for side in [-1,1]:
+		var door := Node3D.new()
+		door.name="DoorLeft" if side==-1 else "DoorRight"
+		car.add_child(door)
+		door.position=Vector3(side*0.89,0.54,-0.81)
+		_paint_part(car,door,"DoorPaint",Vector3(0,0.21,0.86),Vector3(0.09,0.42,1.72),shade)
+		piece(door,Vector3(0,0.67,0.86),Vector3(0.055,0.49,1.50),glass)
+		_paint_part(car,door,"Pillar",Vector3(0,0.67,0.86),Vector3(0.09,0.53,0.10),shade)
+		piece(door,Vector3(side*0.055,0.35,0.59),Vector3(0.04,0.055,0.24),trim)
 	for z in [-1.35,1.35]:
 		for x in [-0.91,0.91]:
-			var wheel := piece(car,Vector3(x,0.36,z),Vector3(0.72,0.27,0.72),Color("#202326"),"cylinder")
-			wheel.rotation.z = PI/2
-			var hub := piece(car,Vector3(x*1.16,0.36,z),Vector3(0.43,0.06,0.43),Color("#9da7ac"),"cylinder")
+			var wheel := piece(car,Vector3(x,0.37,z),Vector3(0.74,0.26,0.74),dark,"cylinder")
+			wheel.rotation.z=PI/2
+			var hub := piece(car,Vector3(x*1.15,0.37,z),Vector3(0.43,0.06,0.43),Color("#9da7ac"),"cylinder")
 			hub.rotation.z=PI/2
-	for x in [-0.66,0.66]:
-		piece(car,Vector3(x,0.72,-2.08),Vector3(0.45,0.18,0.04),Color("#f2e6ca"))
-		piece(car,Vector3(x,0.72,2.08),Vector3(0.45,0.18,0.04),Color("#dd4942"))
+	for x in [-0.65,0.65]:
+		piece(car,Vector3(x,0.78,-2.06),Vector3(0.47,0.18,0.06),Color("#f4e7c7"))
+		piece(car,Vector3(x,0.79,2.11),Vector3(0.47,0.18,0.06),Color("#d94138"))
+	var grille := piece(car,Vector3(0,0.76,-2.08),Vector3(0.66,0.25,0.07),dark)
+	grille.name="FrontGrille"
+	for z in [-2.15,2.15]:
+		piece(car,Vector3(0,0.55,z),Vector3(0.52,0.14,0.04),Color("#edece3"))
+	piece(car,Vector3(0.56,0.25,1.89),Vector3(0.13,0.13,0.51),trim,"cylinder").rotation.x=PI/2
+	if detailed:
+		var engine := Node3D.new()
+		engine.name="EngineBay"
+		car.add_child(engine)
+		piece(engine,Vector3(0,0.76,-1.42),Vector3(0.78,0.22,0.70),Color("#68747a"))
+		piece(engine,Vector3(0,0.89,-1.40),Vector3(0.61,0.07,0.57),dark)
+		piece(engine,Vector3(0.58,0.76,-1.71),Vector3(0.27,0.24,0.37),Color("#303c45"))
+		piece(engine,Vector3(0,0.67,-1.97),Vector3(1.1,0.30,0.15),trim)
+		piece(car,Vector3(0,0.20,0),Vector3(0.18,0.12,2.65),trim)
+		piece(car,Vector3(0.42,0.20,1.30),Vector3(0.38,0.12,0.66),trim)
+		piece(car,Vector3(0,0.83,-0.68),Vector3(1.54,0.30,0.29),dark)
+		for x in [-0.39,0.39]:
+			piece(car,Vector3(x,0.61,0.02),Vector3(0.57,0.18,0.64),Color("#454b50"))
+			piece(car,Vector3(x,0.89,0.30),Vector3(0.57,0.58,0.16),Color("#454b50"))
 	var body := AnimatableBody3D.new()
-	body.sync_to_physics = false
+	body.sync_to_physics=false
 	car.add_child(body)
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.85,1.50,4.15)
-	col.shape = shape
-	col.position.y = 0.76
+	shape.size=Vector3(1.85,1.50,4.15)
+	col.shape=shape
+	col.position.y=0.76
 	body.add_child(col)
-	# Additional original vehicle trim: grille, mirrors, bumpers, plates and wheel hubs.
-	piece(car,Vector3(0,0.46,-2.08),Vector3(1.65,0.20,0.10),Color("#273139"))
-	piece(car,Vector3(0,0.46,2.08),Vector3(1.65,0.20,0.10),Color("#273139"))
-	piece(car,Vector3(0,0.61,2.15),Vector3(0.52,0.16,0.04),Color("#e5e7e3"))
-	for x in [-1.01,1.01]:
-		piece(car,Vector3(x,1.14,-0.75),Vector3(0.23,0.17,0.32),shade)
+	if not detailed:
+		_batch_vehicle(car)
 	return car
 
-func add_trunk(car: Node3D) -> Dictionary:
-	var tray := Node3D.new()
-	car.add_child(tray)
-	tray.position = Vector3(0,1.0,1.35)
-	piece(tray,Vector3(0,0,0),Vector3(1.52,0.07,1.0),Color("#242b31"))
-	for x in [-0.75,0.75]:
-		piece(tray,Vector3(x,0.11,0),Vector3(0.09,0.22,1.0),Color("#39444a"))
-	var lid := Node3D.new()
-	tray.add_child(lid)
-	lid.position = Vector3(0,0.23,-0.5)
-	piece(lid,Vector3(0,0,0.50),Vector3(1.62,0.10,1.04),Color("#465d70"))
-	var cargo := piece(tray,Vector3(0,0.18,0.12),Vector3(0.64,0.28,0.62),Color("#92775e"))
-	cargo.hide()
-	return {"lid":lid,"cargo":cargo}
+func _batch_vehicle(car: Node3D) -> void:
+	var groups: Dictionary={}
+	var parts: Array[MeshInstance3D]=[]
+	for child in car.get_children():
+		if child is MeshInstance3D:
+			parts.append(child)
+		elif child is Node3D and not child is CollisionObject3D:
+			for part in child.get_children():
+				if part is MeshInstance3D:
+					parts.append(part)
+	for part in parts:
+		var key: String="%s:%s"%[part.mesh.get_instance_id(),part.material_override.get_instance_id()]
+		if not groups.has(key):
+			groups[key]=[]
+		groups[key].append(part)
+	for group in groups.values():
+		if group.size()<2:
+			continue
+		var first: MeshInstance3D=group[0]
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=first.mesh
+		mm.instance_count=group.size()
+		for i in range(group.size()):
+			mm.set_instance_transform(i,car.global_transform.affine_inverse()*group[i].global_transform)
+		var batch:=MultiMeshInstance3D.new()
+		batch.multimesh=mm
+		batch.material_override=first.material_override
+		car.add_child(batch)
+		for part in group:
+			part.hide()
+			part.queue_free()
 
+func add_trunk(car: Node3D) -> Dictionary:
+	var cargo := piece(car,Vector3(0,0.69,1.53),Vector3(0.64,0.28,0.53),Color("#92775e"))
+	cargo.hide()
+	return {"lid":car.get_node("TrunkPivot"),"cargo":cargo}
 
 func add_cabin(car: Node3D) -> Dictionary:
-	var cabin := Node3D.new()
-	car.add_child(cabin)
-	cabin.position = Vector3(0.75,0.97,-0.25)
-	var door := Node3D.new()
-	cabin.add_child(door)
-	door.position = Vector3(0.25,-0.25,-0.78)
-	piece(door,Vector3(0,0,0.63),Vector3(0.10,0.58,1.28),Color("#404d59"))
-	piece(door,Vector3(0,0.04,0.85),Vector3(0.12,0.09,0.28),Color("#b3b3b3"))
-	var dash := piece(cabin,Vector3(0.20,0.18,-0.75),Vector3(0.51,0.19,0.41),Color("#725c52"))
-	var seat := piece(cabin,Vector3(0.24,0.13,0.37),Vector3(0.43,0.25,0.43),Color("#897969"))
+	var dash := piece(car,Vector3(-0.45,0.94,-0.61),Vector3(0.38,0.12,0.25),Color("#a78b6d"))
+	var seat := piece(car,Vector3(-0.39,0.76,0.01),Vector3(0.37,0.16,0.32),Color("#92775e"))
 	dash.hide()
 	seat.hide()
-	return {"door":door,"dash":dash,"seat":seat}
+	return {"door":car.get_node("DoorLeft"),"dash":dash,"seat":seat}
 
 func make_incident_props(parent: Node3D) -> Dictionary:
 	var site := Node3D.new()
@@ -330,7 +428,7 @@ func _make_shell() -> ArrayMesh:
 			var b := Vector3(ring[j].x*scales[layer],layers[layer],ring[j].y*scales[layer])
 			var c := Vector3(ring[i].x*scales[layer+1],layers[layer+1],ring[i].y*scales[layer+1])
 			var d := Vector3(ring[j].x*scales[layer+1],layers[layer+1],ring[j].y*scales[layer+1])
-			for vertex in [a,c,b,b,c,d]:
+			for vertex in [a,b,c,b,d,c]:
 				st.add_vertex(vertex)
 	for layer in [0,3]:
 		for i in range(8):

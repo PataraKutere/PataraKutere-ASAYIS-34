@@ -77,18 +77,18 @@ func _clearance(actor: Node3D, position: Vector3, direction: Vector3) -> float:
 	for n in blockers:
 		if n!=actor and n.visible:
 			best=minf(best,_gap(n,position,direction,4.6))
-	for n in [player,bike]:
-		best=minf(best,_gap(n,position,direction,3.3))
+	best=minf(best,_gap(player,position,direction,2.65,1.4))
+	best=minf(best,_gap(bike,position,direction,3.45,1.6))
 	return best
 
-func _gap(other: Node3D, position: Vector3, direction: Vector3, minimum: float) -> float:
+func _gap(other: Node3D, position: Vector3, direction: Vector3, minimum: float, lateral: float = 2.05) -> float:
 	var offset := other.global_position-position
 	offset.y=0
 	var ahead := offset.dot(direction)
 	if ahead< -0.4 or ahead>15.0:
 		return 14.0
 	var across := (offset-direction*ahead).length()
-	if across<(2.05 if minimum>4.0 else 1.55):
+	if across<lateral:
 		return maxf(0.0,ahead-minimum)
 	return 14.0
 
@@ -101,17 +101,24 @@ func _safe(actor: Node3D, position: Vector3, proposed_basis: Basis = Basis.IDENT
 	for n in blockers:
 		if n!=actor and n.visible and not _vehicle_clear(actor,n,position,heading):
 			return false
-	for n in [player,bike]:
-		if not _separated(actor,n,position,3.0):
-			return false
+	if not _actor_clear(actor,player,position,heading,0.43,0.43):
+		return false
+	if not _actor_clear(actor,bike,position,heading,0.49,1.28):
+		return false
 	return true
 
-func _separated(actor: Node3D, other: Node3D, position: Vector3, limit: float) -> bool:
-	var a := Vector2(position.x,position.z)
-	var b := Vector2(other.global_position.x,other.global_position.z)
-	var old := Vector2(actor.global_position.x,actor.global_position.z)
-	# If a player enters an existing space, allow only separation-increasing movement.
-	return a.distance_to(b)>=limit or a.distance_to(b)>old.distance_to(b)+0.001
+func _actor_clear(actor: Node3D, other: Node3D, position: Vector3, heading: Basis, half_width: float, half_length: float) -> bool:
+	var offset:=Vector2(other.global_position.x-position.x,other.global_position.z-position.z)
+	var ax:=Vector2(heading.x.x,heading.x.z).normalized()
+	var az:=Vector2(heading.z.x,heading.z.z).normalized()
+	var bx:=Vector2(other.global_basis.x.x,other.global_basis.x.z).normalized()
+	var bz:=Vector2(other.global_basis.z.x,other.global_basis.z.z).normalized()
+	for axis in [ax,az,bx,bz]:
+		var extent: float=1.0*absf(axis.dot(ax))+2.15*absf(axis.dot(az))+half_width*absf(axis.dot(bx))+half_length*absf(axis.dot(bz))
+		if absf(offset.dot(axis))>=extent:
+			return true
+	var old:=Vector2(other.global_position.x-actor.global_position.x,other.global_position.z-actor.global_position.z)
+	return old.length()<offset.length() and old.length()<1.2
 
 func tick_vehicle(entry: Dictionary, delta: float, cruise: float) -> void:
 	var actor: Node3D = entry.node
