@@ -53,6 +53,7 @@ func sign_at(p: Vector3, value: String, color := Color.WHITE) -> void:
 	sign.outline_size = 6
 	add_child(sign)
 	sign.position = p
+	sign.rotation.y = PI
 
 func build() -> void:
 	var sunlight := DirectionalLight3D.new()
